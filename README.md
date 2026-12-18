@@ -401,7 +401,7 @@ Run the server and connect the CLI:
 ```bash
 npm run admin -w @agent-pack/server -- import-packs --publish   # load the core roster
 npm run admin -w @agent-pack/server -- key create me            # prints a key once
-npm run dev -w @agent-pack/server                               # http://127.0.0.1:8790
+npm run build && npm run dev                                    # web app + API on http://127.0.0.1:8790
 
 node packages/cli/dist/index.js login http://127.0.0.1:8790 ap_write_…
 node packages/cli/dist/index.js ls agents
@@ -410,6 +410,10 @@ node packages/cli/dist/index.js publish agent reviewer
 node packages/cli/dist/index.js resolve core
 node packages/cli/dist/index.js help roster
 ```
+
+Open http://127.0.0.1:8790 and sign in with the key to browse rosters and
+change loadouts. For web development with hot reload, run `npm run dev:web` as
+well and open http://127.0.0.1:5180 (it proxies `/api` to the server).
 
 `login` saves the server URL and key to `~/.agent-pack/config.json` (mode 600).
 `AGENT_PACK_URL` and `AGENT_PACK_TOKEN` override it. Read-only keys
@@ -423,6 +427,7 @@ Monorepo packages:
 - `packages/files` -> folder format (AGENT.md, SKILL.md, YAML) and core pack importer, no database
 - `packages/store` -> Prisma/Postgres store: drafts, versions, roster resolution, API keys
 - `apps/server` -> Hono roster API, admin script, serves the web app
+- `apps/web` -> React web app: rosters, agent sheets with loadout editing, library, models
 
 ## Status
 

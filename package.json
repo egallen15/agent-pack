@@ -9,10 +9,12 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run generate -w packages/store && tsc -b",
+    "build": "npm run generate -w packages/store && tsc -b && npm run typecheck -w @agent-pack/web && npm run build -w @agent-pack/web",
     "check": "npm run build",
     "test": "npm run build && npm test --workspaces --if-present",
-    "pack:cli": "npm pack -w packages/cli"
+    "pack:cli": "npm pack -w packages/cli",
+    "dev": "npm run dev -w @agent-pack/server",
+    "dev:web": "npm run dev -w @agent-pack/web"
   },
   "type": "module",
   "engines": {

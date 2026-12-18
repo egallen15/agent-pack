@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "agent-pack",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@agent-pack/server"],
+      "port": 8790
+    },
+    {
+      "name": "agent-pack-web-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@agent-pack/web"],
+      "port": 5180
+    }
+  ]
+}

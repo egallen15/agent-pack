@@ -150,11 +150,26 @@ drop it with a warning, never silently.
   `AGENT_PACK_DATABASE_URL` until the API exists. The Railway project is not
   created yet.
 
-Known gaps to settle before publishing to npm: the CLI now depends on the
+- **Phase 2 done:** `apps/server` (Hono API with read/write API keys, admin
+  script for keys and the core pack), `packages/files` (folder format and
+  importer, no database), the CLI on the API (`agent-pack login`), and
+  `apps/web`:
+  - Rosters show each member's mission, model and loadout size, and warn when
+    a member has a newer published version than the roster pins.
+  - Agent sheets: the mission as the headline, owns / doesn't / hands off to,
+    and the loadout column (model ladder with reordering, skills, context,
+    tools, targets, effort). Equipping comes from a searchable picker; a model
+    can be any `provider:model` ref, registered or not.
+  - Drafts save as you edit. A publish bar shows while there are unpublished
+    changes, with a diff against the last published version.
+  - Library editors for skills, context, tools and models.
+
+Known gaps: the CLI now depends on the
 private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls
-Prisma into the CLI. In phase 2 the CLI moves to the HTTP API and depends only
-on the schema. `noImplicitAny` is off for the CLI package until `legacy.ts` is
-replaced.
+Prisma into the CLI. Fixed in phase 2: the CLI now depends on the schema and
+files packages, which still need publishing alongside it. `noImplicitAny` is
+off for the CLI package until `legacy.ts` is replaced. The web app has no
+automated tests yet; it was checked by hand in a browser.
 
 ## Build phases
 
