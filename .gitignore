@@ -32,3 +32,4 @@ node_modules/
 packages/*/dist/
 apps/*/dist/
 *.tsbuildinfo
+packages/store/src/generated/

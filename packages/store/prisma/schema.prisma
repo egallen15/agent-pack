@@ -1,0 +1,62 @@
+// agent-pack roster store. Every record kind (skill, context, tool, model, agent, roster) is
+// stored the same way: a working draft plus immutable published versions. Record shapes are
+// validated by @agent-pack/schema, so adding a field never needs a migration.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// The working copy of a record.
+model Record {
+  /// skill | context | tool | model | agent | roster
+  kind          String
+  /// Slug, unique within its kind.
+  id            String
+  draft         Json
+  /// Highest published version, or null if never published.
+  latestVersion Int?
+  /// True when the draft has changed since the last publish.
+  dirty         Boolean   @default(true)
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  versions      RecordVersion[]
+
+  @@id([kind, id])
+}
+
+/// A published version. Never updated: references inside `data` are pinned to exact versions.
+model RecordVersion {
+  kind        String
+  id          String
+  version     Int
+  data        Json
+  note        String?
+  /// API key name (or "cli") that published it.
+  publishedBy String?
+  createdAt   DateTime @default(now())
+  record      Record   @relation(fields: [kind, id], references: [kind, id], onDelete: Cascade)
+
+  @@id([kind, id, version])
+}
+
+/// API keys for the CLI, web app, Mac app and hum. Only a hash is stored.
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  /// First characters of the token, shown in listings.
+  prefix     String
+  hash       String    @unique
+  /// write | read
+  scope      String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+}
