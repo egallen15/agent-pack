@@ -214,7 +214,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
     }
 
     case "import": {
-      const { importFromFolder, importRecords, readCorePack } = await import("@agent-pack/store");
+      const { importFromFolder, importRecords, readCorePack } = await import("@agent-pack/files");
       const options = { publish: flags.has("publish"), by, ...(stringFlag(flags, "note") ? { note: stringFlag(flags, "note")! } : {}) };
       let result;
       if (flags.has("packs")) {
@@ -236,7 +236,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
     }
 
     case "export": {
-      const { exportToFolder } = await import("@agent-pack/store");
+      const { exportToFolder } = await import("@agent-pack/files");
       const dir = positionals[0];
       if (!dir) throw new UsageError("Usage: agent-pack export <folder> [--kind=agent,roster]");
       const kindFlag = stringFlag(flags, "kind");

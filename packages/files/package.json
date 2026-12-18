@@ -1,0 +1,20 @@
+{
+  "name": "@agent-pack/files",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agent-pack folder format (AGENT.md, SKILL.md, YAML) and the 0.x core pack importer. No database.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@agent-pack/schema": "0.1.0",
+    "yaml": "^2.0.0"
+  }
+}

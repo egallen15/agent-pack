@@ -1,8 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { parseRecord, type Agent, type Kind, type RecordData } from "@agent-pack/schema";
-import type { RecordStore } from "./records.ts";
+import { parseRecord, type Kind } from "@agent-pack/schema";
+
+/**
+ * What import and export need from wherever records live: the Postgres store on the server,
+ * or the HTTP client in the CLI.
+ */
+export interface RecordRepository {
+  list(kind: Kind): Promise<{ id: string }[]>;
+  get(kind: Kind, id: string): Promise<{ draft: unknown } | null>;
+  saveDraft(kind: Kind, id: string, data: unknown): Promise<unknown>;
+  publish(kind: Kind, id: string, options?: { note?: string; by?: string }): Promise<{ version: number; created: boolean }>;
+}
 
 /**
  * The folder format for export and import. Markdown stays markdown, structured data is YAML,
@@ -130,7 +140,7 @@ export function readRecordFiles(dir: string): FileRecord[] {
 // ---- Store round trips -----------------------------------------------------------------------
 
 /** Export the working drafts of every (non-archived) record, or only the given kinds. */
-export async function exportToFolder(records: RecordStore, dir: string, kinds: Kind[] = IMPORT_ORDER): Promise<string[]> {
+export async function exportToFolder(records: RecordRepository, dir: string, kinds: Kind[] = IMPORT_ORDER): Promise<string[]> {
   const items: FileRecord[] = [];
   for (const kind of kinds) {
     for (const summary of await records.list(kind)) {
@@ -148,7 +158,7 @@ export interface ImportResult {
 
 /** Save records as drafts; with `publish`, publish each one in dependency order. */
 export async function importRecords(
-  records: RecordStore,
+  records: RecordRepository,
   items: FileRecord[],
   options: { publish?: boolean; by?: string; note?: string } = {},
 ): Promise<ImportResult> {
@@ -171,7 +181,7 @@ export async function importRecords(
 }
 
 export async function importFromFolder(
-  records: RecordStore,
+  records: RecordRepository,
   dir: string,
   options: { publish?: boolean; by?: string; note?: string } = {},
 ): Promise<ImportResult> {
@@ -218,4 +228,3 @@ function walk(dir: string, onFile: (file: string) => void): void {
   }
 }
 
-export type { Agent, RecordData };

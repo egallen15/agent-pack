@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ContextKind } from "@agent-pack/schema";
-import { readFrontmatter, type FileRecord } from "./files.ts";
+import { readFrontmatter, type FileRecord } from "./folder.ts";
 
 /**
  * Turns the 0.x official `core` pack into roster records: its skills become library skills,

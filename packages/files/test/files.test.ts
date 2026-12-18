@@ -1,11 +1,11 @@
-import test, { after, beforeEach } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseRecord, type Kind } from "@agent-pack/schema";
 import {
-  createStore,
   exportToFolder,
   importFromFolder,
   importRecords,
@@ -13,16 +13,35 @@ import {
   readRecordFiles,
   splitFrontmatter,
   writeRecordFiles,
+  type RecordRepository,
 } from "../src/index.ts";
 
 const PACKS_ROOT = fileURLToPath(new URL("../../packs/packs", import.meta.url));
-const store = createStore();
-const { records } = store;
 
-beforeEach(async () => {
-  await store.db.$executeRawUnsafe(`TRUNCATE "RecordVersion", "Record", "ApiKey" CASCADE`);
-});
-after(() => store.close());
+/** In-memory repository: drafts plus a version counter, enough to test import and export. */
+class MemoryRepository implements RecordRepository {
+  drafts = new Map<string, unknown>();
+  versions = new Map<string, unknown[]>();
+  async list(kind: Kind) {
+    return [...this.drafts.keys()].filter((k) => k.startsWith(`${kind}:`)).sort().map((k) => ({ id: k.slice(kind.length + 1) }));
+  }
+  async get(kind: Kind, id: string) {
+    const draft = this.drafts.get(`${kind}:${id}`);
+    return draft === undefined ? null : { draft };
+  }
+  async saveDraft(kind: Kind, id: string, data: unknown) {
+    this.drafts.set(`${kind}:${id}`, parseRecord(kind, data));
+  }
+  async publish(kind: Kind, id: string) {
+    const key = `${kind}:${id}`;
+    const list = this.versions.get(key) ?? [];
+    const draft = JSON.stringify(this.drafts.get(key));
+    if (list.length && JSON.stringify(list.at(-1)) === draft) return { version: list.length, created: false };
+    list.push(JSON.parse(draft));
+    this.versions.set(key, list);
+    return { version: list.length, created: true };
+  }
+}
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-files-"));
 
@@ -96,39 +115,38 @@ test("skill files cannot escape their folder", () => {
   );
 });
 
-test("the core pack imports, publishes and resolves as a roster", async () => {
+test("readCorePack maps roles to agents with skills and context", () => {
   const items = readCorePack(PACKS_ROOT);
-  const result = await importRecords(records, items, { publish: true, by: "test" });
-  assert.equal(result.published.every((p) => p.version === 1), true);
-
-  const roster = await records.resolveRoster("core");
-  assert.deepEqual(
-    roster.agents.map((a) => a.id),
-    ["builder", "orchestrator", "planner", "researcher", "reviewer", "scribe"],
-  );
-  const builder = roster.agents.find((a) => a.id === "builder");
-  assert.equal(builder?.data.mission, "Execute one task from PLAN.md with minimal necessary changes.");
-  assert.deepEqual(builder?.skills.map((s) => `${s.id}@${s.version}`), ["ap-do@1"]);
-  assert.ok(builder?.context.some((c) => c.id === "shared-rules"));
-  assert.ok(builder?.data.doesNot.includes("Executing multiple tasks."));
-  assert.doesNotMatch(builder?.data.instructions ?? "", /Last updated/);
-
-  // Importing the same pack again publishes nothing new.
-  const again = await importRecords(records, readCorePack(PACKS_ROOT), { publish: true });
-  assert.equal(again.published.some((p) => p.created), false);
+  const count = (kind: Kind) => items.filter((i) => i.kind === kind).length;
+  assert.deepEqual([count("skill"), count("context"), count("agent"), count("roster")], [5, 12, 6, 1]);
+  const builder = items.find((i) => i.kind === "agent" && i.id === "builder")?.data as {
+    mission: string;
+    doesNot: string[];
+    instructions: string;
+    loadout: { skills: { id: string }[]; context: { id: string }[] };
+  };
+  assert.equal(builder.mission, "Execute one task from PLAN.md with minimal necessary changes.");
+  assert.deepEqual(builder.loadout.skills, [{ id: "ap-do" }]);
+  assert.ok(builder.loadout.context.some((c) => c.id === "shared-rules"));
+  assert.ok(builder.doesNot.includes("Executing multiple tasks."));
+  assert.doesNotMatch(builder.instructions, /Last updated/);
+  const scribe = items.find((i) => i.id === "scribe")?.data as { loadout: { context: unknown[] } };
+  assert.equal(scribe.loadout.context.length, 12, "scribe reads every context and work doc");
 });
 
-test("export then import into an empty store reproduces the drafts", async () => {
-  await importRecords(records, readCorePack(PACKS_ROOT));
+test("import publishes in dependency order, export writes drafts back out", async () => {
+  const repo = new MemoryRepository();
+  const result = await importRecords(repo, readCorePack(PACKS_ROOT), { publish: true });
+  assert.equal(result.published.length, 24);
+  assert.equal(result.published.at(-1)?.kind, "roster");
+  assert.equal((await importRecords(repo, readCorePack(PACKS_ROOT), { publish: true })).published.some((p) => p.created), false);
+
   const dir = tmp();
-  const written = await exportToFolder(records, dir);
+  const written = await exportToFolder(repo, dir);
   assert.ok(written.includes("agents/planner/AGENT.md"));
   assert.ok(written.includes("rosters/core.yaml"));
-  const before = await records.get("agent", "planner");
 
-  await store.db.$executeRawUnsafe(`TRUNCATE "RecordVersion", "Record" CASCADE`);
-  await importFromFolder(records, dir, { publish: true });
-  const afterImport = await records.get("agent", "planner");
-  assert.deepEqual(afterImport?.draft, before?.draft);
-  assert.equal(afterImport?.latestVersion, 1);
+  const fresh = new MemoryRepository();
+  await importFromFolder(fresh, dir);
+  assert.deepEqual(await fresh.get("agent", "planner"), await repo.get("agent", "planner"));
 });
