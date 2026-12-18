@@ -173,6 +173,17 @@ export function RosterPage({ id }: { id: string }) {
           <DraftDiff draft={roster} published={published.data} />
         </section>
       )}
+      {record.latestVersion !== null && (
+        <section className="section">
+          <h2>Use it in a repo</h2>
+          <p className="hint">
+            Writes each agent, its skills and context into the repo. Edits made in the repo are kept or merged, never
+            overwritten.
+          </p>
+          <pre className="command">{`agent-pack apply ${id} --target=claude-code,codex,copilot`}</pre>
+        </section>
+      )}
+
       <section className="section">
         <h2>Versions</h2>
         <History kind="roster" id={id} latest={record.latestVersion} />

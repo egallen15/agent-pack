@@ -144,3 +144,41 @@ test("keys are managed on the server", { skip }, () => {
   assert.notEqual(r.code, 0);
   assert.match(r.err, /npm run admin -w @agent-pack\/server -- key create/);
 });
+
+test("apply writes a roster into a repo, keeps local edits, and --check reports drift", { skip }, () => {
+  assert.equal(ap(["import", "--packs", "--publish"]).code, 0);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-apply-"));
+
+  let r = ap(["apply", "core", `--to=${repo}`, "--check"]);
+  assert.equal(r.code, 1, "a fresh repo is out of date");
+  assert.equal(fs.existsSync(path.join(repo, ".claude")), false, "--check writes nothing");
+
+  r = ap(["apply", "core", `--to=${repo}`, "--target=claude-code,codex"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Applied core v\d+ for claude-code/);
+  assert.match(fs.readFileSync(path.join(repo, ".claude/agents/planner.md"), "utf8"), /^---\nname: planner\n/);
+  assert.match(fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8"), /<!-- agent-pack:begin roster:core -->/);
+  assert.equal(ap(["apply", "core", `--to=${repo}`, "--target=claude-code,codex", "--check"]).code, 0);
+
+  fs.appendFileSync(path.join(repo, ".claude/agents/planner.md"), "\nLocal rule.\n");
+  assert.equal(ap(["loadout", "planner", "--models=anthropic:claude-opus-5-5", "--publish"]).code, 0);
+  assert.equal(ap(["publish", "roster", "core"]).code, 0);
+  r = ap(["apply", "core", `--to=${repo}`]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /merged\s+\.claude\/agents\/planner\.md/);
+  const planner = fs.readFileSync(path.join(repo, ".claude/agents/planner.md"), "utf8");
+  assert.match(planner, /^model: claude-opus-5-5$/m);
+  assert.match(planner, /Local rule\./);
+
+  assert.notEqual(ap(["apply", "core", "--target=hum", `--to=${repo}`]).code, 0);
+});
+
+test("apply --from works offline from an exported folder", { skip }, () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-export-"));
+  assert.equal(ap(["export", folder]).code, 0);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-apply-offline-"));
+  const r = ap(["apply", "core", `--from=${folder}`, `--to=${repo}`, "--target=copilot"], { env: { AGENT_PACK_CONFIG: "/nonexistent/config.json" } });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /core \(from folder\) for copilot/);
+  assert.ok(fs.existsSync(path.join(repo, ".github/agents/planner.agent.md")));
+});

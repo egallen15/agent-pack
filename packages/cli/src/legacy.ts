@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { createRequire } from "node:module";
-import { classifyRefreshStatus, threeWayMergeText } from "./merge.js";
+import { classifyRefreshStatus, threeWayMergeText } from "@agent-pack/render";
 
 const require = createRequire(import.meta.url);
 const __dirname = import.meta.dirname;

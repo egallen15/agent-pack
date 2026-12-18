@@ -1040,6 +1040,22 @@ main {
   letter-spacing: -0.01em;
 }
 
+.section .hint {
+  max-width: 62ch;
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.command {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: var(--r-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: 13px/1.5 var(--mono);
+}
+
 .history {
   display: flex;
   flex-direction: column;

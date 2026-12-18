@@ -137,10 +137,27 @@ export function roleToAgent(
     owns: bullets("responsibilities"),
     doesNot: bullets("forbidden behaviors"),
     handsOffTo: [],
-    instructions: stripFooter(markdown),
+    // Sections lifted into fields above are dropped, so a renderer can rebuild them from the fields.
+    instructions: dropSections(stripFooter(markdown), LIFTED_SECTIONS),
     loadout: { skills, context: [...context].map((c) => ({ id: c })) },
     tags: ["core"],
   };
+}
+
+const LIFTED_SECTIONS = new Set(["mission", "reads", "responsibilities", "forbidden behaviors"]);
+
+/** Remove the title line and the named `##` sections, keeping everything else in order. */
+function dropSections(markdown: string, names: Set<string>): string {
+  const out: string[] = [];
+  let skipping = false;
+  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^#\s/.test(line) && out.length === 0) continue;
+    const heading = /^##\s+(.+?)\s*$/.exec(line);
+    if (heading) skipping = names.has(heading[1]!.toLowerCase());
+    if (!skipping) out.push(line);
+  }
+  const text = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text ? `${text}\n` : "";
 }
 
 function splitSections(markdown: string): Map<string, string> {

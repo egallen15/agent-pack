@@ -108,10 +108,15 @@ machines. Prisma, the same as hum, so the two codebases stay familiar.
 
 | Target | Output |
 | --- | --- |
-| `claude-code` | `.claude/agents/<id>.md` (frontmatter: model, tools), `.claude/skills/<skill>/SKILL.md`, `.mcp.json` entries |
-| `codex` | `AGENTS.md` section per agent, `.codex/skills/...` |
-| `copilot` | `.github/agents` / `.github/prompts`, `.github/skills/...` |
+| `claude-code` | `.claude/agents/<id>.md` (frontmatter: name, description, model, tools), `.claude/skills/<skill>/SKILL.md`, `mcpServers` keys in `.mcp.json` |
+| `codex` | a marked block per roster in `AGENTS.md`, `.agents/skills/<skill>/SKILL.md`, a marked `[mcp_servers.*]` block in `.codex/config.toml` |
+| `copilot` | `.github/agents/<id>.agent.md`, `.github/skills/<skill>/SKILL.md`, `servers` keys in `.vscode/mcp.json` |
 | `hum` | JSON roster manifest over the API (see below) |
+
+Context docs go to `.agent-pack/context/` for every target, and each agent's
+prompt lists the ones it reads. Agent files are built from the structured
+fields (mission, owns, doesn't, hands off to, context, skills, tools) followed
+by the free-form instructions.
 
 Targets that can't express something (for example, a per-agent model ladder)
 drop it with a warning, never silently.
@@ -164,12 +169,35 @@ drop it with a warning, never silently.
     changes, with a diff against the last published version.
   - Library editors for skills, context, tools and models.
 
+- **Phase 3 done:** `packages/render` and `agent-pack apply`.
+  - Renders a resolved roster for Claude Code, Codex and Copilot. `opencode`
+    and `hum` are refused with a clear message.
+  - Model ladders: Claude Code gets the first Anthropic rung as a full model id
+    (newer Claude Code accepts these in agent frontmatter); Codex lists the
+    ladder as a preference; Copilot drops it. Every drop is a note.
+  - `apply` owns whole files, a marked block (AGENTS.md, config.toml) or some
+    keys of a JSON object (.mcp.json), so files the project also edits are
+    shared safely. `.agent-pack/lock.json` holds the last-written text as the
+    base for a three-way decision: update, keep local, merge, or conflict.
+  - The merge is now diff3-style (anchored on unchanged lines), replacing the
+    0.x position-by-position merge, so an inserted line (a new `model:`) no
+    longer turns a local edit further down into a conflict. `refresh` uses it
+    too.
+  - `--check` exits 1 when a repo is behind its roster, for CI. `--from` reads
+    an exported folder, so applying works without the service.
+  - The importer no longer copies Mission, Reads, Responsibilities and
+    Forbidden behaviors into `instructions`; they live only in the fields.
+
 Known gaps: the CLI now depends on the
 private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls
-Prisma into the CLI. Fixed in phase 2: the CLI now depends on the schema and
-files packages, which still need publishing alongside it. `noImplicitAny` is
+Prisma into the CLI. Fixed in phase 2: the CLI now depends on the schema, files and
+render packages, which still need publishing alongside it. `noImplicitAny` is
 off for the CLI package until `legacy.ts` is replaced. The web app has no
-automated tests yet; it was checked by hand in a browser.
+automated tests yet; it was checked by hand in a browser. `import --packs`
+overwrites the drafts of every pack record, including local loadout changes;
+it should skip records that were edited since they were imported. Codex's
+`env_vars` key and the Copilot `.agent.md` fields follow current docs but were
+not checked against a running Codex or Copilot.
 
 ## Build phases
 

@@ -26,6 +26,7 @@ export const ROSTER_COMMANDS = new Set([
   "login",
   "logout",
   "whoami",
+  "apply",
 ]);
 
 interface Parsed {
@@ -66,6 +67,7 @@ export async function runRosterCommand(command: string, argv: string[]): Promise
       "API keys are managed on the server: npm run admin -w @agent-pack/server -- key create|ls|revoke",
     );
   }
+  if (command === "apply" && args.flags.has("from")) return apply(null, args);
   const connection = loadConnection();
   if (!connection) {
     throw new Error("Not connected to a roster server. Run: agent-pack login <url> <key>");
@@ -221,6 +223,9 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       return;
     }
 
+    case "apply":
+      return apply(records, { positionals, flags });
+
     case "import": {
       const { importFromFolder, importRecords, readCorePack } = await import("@agent-pack/files");
       const options = { publish: flags.has("publish"), ...(stringFlag(flags, "note") ? { note: stringFlag(flags, "note")! } : {}) };
@@ -254,6 +259,79 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       return;
     }
 
+  }
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  created: "created",
+  updated: "updated",
+  merged: "merged",
+  "kept-local": "kept (edited here)",
+  conflict: "conflict",
+  overwritten: "overwritten",
+  "deleted-locally": "left deleted",
+  removed: "removed",
+  "orphan-kept": "kept (edited here, no longer in the roster)",
+};
+
+/** Render a roster for one or more targets and write it into a repo. `--from` works offline. */
+async function apply(records: ApiClient | null, { positionals, flags }: Parsed): Promise<void> {
+  const { applyRender, renderRoster, resolveFromRecords, RENDER_TARGETS } = await import("@agent-pack/render");
+  const id = positionals[0];
+  if (!id) {
+    throw new UsageError(
+      "Usage: agent-pack apply <roster> [--target=claude-code,codex,copilot] [--to=<repo>] [--version=N] [--from=<folder>] [--dry-run|--check] [--force]",
+    );
+  }
+  const targets = (stringFlag(flags, "target") ?? "claude-code").split(",").map((t) => t.trim()).filter(Boolean);
+  for (const t of targets) {
+    if (!(RENDER_TARGETS as readonly string[]).includes(t)) throw new UsageError(`--target ${t}: use ${RENDER_TARGETS.join(", ")}`);
+  }
+  const repo = path.resolve(stringFlag(flags, "to") ?? ".");
+  const check = flags.has("check");
+  const dryRun = check || flags.has("dry-run");
+  const force = flags.has("force");
+
+  let roster;
+  const from = stringFlag(flags, "from");
+  if (from) {
+    const { readRecordFiles } = await import("@agent-pack/files");
+    roster = resolveFromRecords(readRecordFiles(path.resolve(from)), id);
+  } else {
+    roster = await records!.resolveRoster(id, intFlag(flags, "version"));
+  }
+
+  const reports = targets.map((target) =>
+    applyRender(repo, renderRoster(roster, target as (typeof RENDER_TARGETS)[number]), {
+      roster: { id: roster.id, version: roster.version },
+      dryRun,
+      force,
+    }),
+  );
+  if (flags.has("json")) return print(reports);
+
+  const version = roster.version ? ` v${roster.version}` : " (from folder)";
+  let conflicts = 0;
+  for (const report of reports) {
+    console.log(`${dryRun ? "Would apply" : "Applied"} ${roster.id}${version} for ${report.target} to ${repo}`);
+    const shown = report.actions.filter((a) => a.status !== "unchanged");
+    for (const a of shown) {
+      console.log(`  ${(STATUS_LABELS[a.status] ?? a.status).padEnd(19)} ${a.path}${a.conflictFile ? `  (roster's version: ${a.conflictFile})` : ""}`);
+    }
+    const unchanged = report.actions.length - shown.length;
+    if (unchanged) console.log(`  ${unchanged} file(s) unchanged`);
+    for (const w of report.warnings) console.log(`  note: ${w}`);
+    conflicts += report.actions.filter((a) => a.status === "conflict").length;
+  }
+  if (conflicts) {
+    console.log(
+      `\n${conflicts} conflict(s): the repo's file was left alone${dryRun ? "" : ", with the roster's version saved at the path shown"}. Merge by hand, or rerun with --force to take the roster's version.`,
+    );
+    process.exitCode = 1;
+  }
+  if (check && reports.some((r) => !r.clean)) {
+    console.log("\nThe repo is out of date with the roster. Run without --check to apply.");
+    process.exitCode = 1;
   }
 }
 
@@ -390,6 +468,10 @@ export function printRosterHelp(): void {
   agent-pack import <folder> [--publish]           load a folder in the export format
   agent-pack import --packs [--publish]            load the official core pack as a roster
   agent-pack export <folder> [--kind=agent,...]    write drafts as a folder (AGENT.md, SKILL.md, YAML)
+  agent-pack apply <roster> [flags]                write the roster's agents into a repo:
+      --target=claude-code,codex,copilot (default claude-code)  --to=<repo> (default .)
+      --version=N  --from=<export folder> (offline)  --dry-run  --check (exit 1 if out of date)
+      --force (take the roster's version over local edits)
 
 Kinds: skill, context, tool, model, agent, roster (plurals work too).`);
 }

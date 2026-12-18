@@ -8,6 +8,9 @@
       "path": "packages/files"
     },
     {
+      "path": "packages/render"
+    },
+    {
       "path": "packages/store"
     },
     {
