@@ -14,7 +14,8 @@
     "generate": "prisma generate",
     "migrate": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs",
+    "build": "prisma generate"
   },
   "dependencies": {
     "@agent-pack/schema": "0.1.0",

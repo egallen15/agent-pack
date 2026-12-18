@@ -81,7 +81,8 @@ export class RecordStore {
   async get<K extends Kind>(kind: K, id: string): Promise<WorkingRecord<K> | null> {
     const row = await this.db.record.findUnique({ where: { kind_id: { kind, id } } });
     if (!row) return null;
-    return { ...summarize(kind, row), kind, draft: row.draft as unknown as RecordData[K] };
+    // Re-validating restores schema key order (jsonb reorders keys) and fills new defaults.
+    return { ...summarize(kind, row), kind, draft: parseRecord(kind, row.draft) };
   }
 
   /** A published version; the latest when `version` is omitted. */
@@ -98,7 +99,7 @@ export class RecordStore {
       kind,
       id,
       version: row.version,
-      data: row.data as unknown as RecordData[K],
+      data: parseRecord(kind, row.data),
       note: row.note,
       publishedBy: row.publishedBy,
       createdAt: row.createdAt,

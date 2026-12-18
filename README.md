@@ -380,15 +380,43 @@ agent-pack is for moving fast without losing your footing.
 
 ## Development (this repository)
 
+agent-pack is becoming a roster service: agents, their loadouts (skills,
+context, tools, model ladders) and rosters live in Postgres, and get rendered
+into repos and hum. See [docs/roster-service.md](docs/roster-service.md).
+
+Needs Node 24+ and PostgreSQL 17 (Homebrew `postgresql@17` works).
+
 ```bash
-npm test
-npm run pack:cli
+npm install
+cp .env.example .env
+createuser -h 127.0.0.1 --createdb -P agentpack   # password: agentpack
+createdb -h 127.0.0.1 -O agentpack -T template0 -E UTF8 agentpack
+createdb -h 127.0.0.1 -O agentpack -T template0 -E UTF8 agentpack_test
+npm run migrate:deploy -w packages/store            # or: npm run migrate -w packages/store
+npm test                                            # builds, then runs every package's tests
 ```
+
+Try the roster commands against your local database:
+
+```bash
+export AGENT_PACK_DATABASE_URL=postgresql://agentpack:agentpack@127.0.0.1:5432/agentpack
+node packages/cli/dist/index.js import --packs --publish
+node packages/cli/dist/index.js ls agents
+node packages/cli/dist/index.js loadout reviewer --add-skill=ap-check --models=ollama:qwen4:35b-a3b,anthropic:claude-sonnet-5-5
+node packages/cli/dist/index.js publish agent reviewer
+node packages/cli/dist/index.js resolve core
+node packages/cli/dist/index.js help roster
+```
+
+The roster commands use `AGENT_PACK_DATABASE_URL`, never `DATABASE_URL`, so
+running them inside another project can't touch that project's database.
 
 Monorepo packages:
 
 - `packages/cli` -> npm package `@agent-pack/cli`
 - `packages/packs` -> npm package `@agent-pack/packs`
+- `packages/schema` -> record schemas (zod), shared by every surface
+- `packages/store` -> Prisma/Postgres store, folder export/import, core pack importer
 
 ## Status
 

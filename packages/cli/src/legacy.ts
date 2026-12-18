@@ -230,6 +230,8 @@ function printHelp() {
   console.log("  agent-pack list [--type=all|module|loadout]");
   console.log("  agent-pack info <id> [--json]");
   console.log("");
+  console.log("Roster commands (agents, loadouts, rosters): agent-pack help roster");
+  console.log("");
   console.log("Examples:");
   console.log("  npx agent-pack add core");
   console.log("  npx agent-pack add module:research");

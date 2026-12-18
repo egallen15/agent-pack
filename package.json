@@ -10,7 +10,7 @@
   "scripts": {
     "build": "tsc -b",
     "check": "tsc -b",
-    "test": "npm test --workspaces --if-present",
+    "test": "tsc -b && npm test --workspaces --if-present",
     "pack:cli": "npm pack -w packages/cli"
   },
   "type": "module",

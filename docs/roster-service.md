@@ -139,6 +139,23 @@ drop it with a warning, never silently.
 - `add` and `refresh` turn into `apply`. The published npm 0.x commands keep
   working for one release with a deprecation notice. The new CLI ships as 1.0.
 
+## Progress
+
+- **Phase 0 done:** the CLI is TypeScript in `packages/cli/src` (`legacy.ts`
+  holds the 0.x commands; `merge.ts` the typed drift and merge helpers).
+- **Phase 1 done, except Railway:** `packages/schema`, `packages/store` (one
+  generic `Record` + `RecordVersion` table pair for every kind, `ApiKey`),
+  folder export/import, core pack importer, and the roster CLI commands
+  (`agent-pack help roster`). The CLI talks to Postgres directly through
+  `AGENT_PACK_DATABASE_URL` until the API exists. The Railway project is not
+  created yet.
+
+Known gaps to settle before publishing to npm: the CLI now depends on the
+private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls
+Prisma into the CLI. In phase 2 the CLI moves to the HTTP API and depends only
+on the schema. `noImplicitAny` is off for the CLI package until `legacy.ts` is
+replaced.
+
 ## Build phases
 
 0. **Restore source.** `packages/cli` ships only `dist/index.js`. Move it to

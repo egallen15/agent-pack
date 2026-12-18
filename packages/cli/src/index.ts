@@ -2,6 +2,20 @@
 import { EXIT_CODES, main as legacyMain } from "./legacy.js";
 
 async function main(argv: string[]): Promise<void> {
+  const command = argv[0];
+  if (command === "help" && argv[1] === "roster") {
+    const { printRosterHelp } = await import("./roster.js");
+    printRosterHelp();
+    return;
+  }
+  if (command) {
+    // Loaded on demand so the 0.x pack commands never load the database client.
+    const roster = await import("./roster.js");
+    if (roster.ROSTER_COMMANDS.has(command)) {
+      await roster.runRosterCommand(command, argv.slice(1));
+      return;
+    }
+  }
   await legacyMain(argv);
 }
 
