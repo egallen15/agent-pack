@@ -1,0 +1,29 @@
+{
+  "name": "@agent-pack/store",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Postgres store for the agent-pack roster: drafts, published versions, API keys.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "prisma generate",
+    "migrate": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@agent-pack/schema": "0.1.0",
+    "@prisma/adapter-pg": "^7.0.0",
+    "@prisma/client": "^7.0.0",
+    "dotenv": "^17.0.0"
+  },
+  "devDependencies": {
+    "prisma": "^7.0.0",
+    "@agent-pack/files": "0.1.0"
+  }
+}

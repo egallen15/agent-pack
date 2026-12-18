@@ -1,0 +1,19 @@
+{
+  "name": "@agent-pack/schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Record schemas for the agent-pack roster: skills, context docs, tools, models, agents and rosters.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
