@@ -437,6 +437,14 @@ saves the roster's version under `.agent-pack/conflicts/`; `--force` takes the
 roster's version instead. Anything a target can't express (most of a model
 ladder, effort) is dropped with a note, never silently.
 
+hum (or any runtime) reads a roster as one JSON manifest: each agent's prompt,
+model ladder with hum aliases, and pinned skills, context and tools.
+
+```bash
+curl -H "Authorization: Bearer $HUM_READ_KEY" http://127.0.0.1:8790/api/rosters/core/manifest
+node packages/cli/dist/index.js manifest core --out=core.manifest.json
+```
+
 `login` saves the server URL and key to `~/.agent-pack/config.json` (mode 600).
 `AGENT_PACK_URL` and `AGENT_PACK_TOKEN` override it. Read-only keys
 (`key create hum --read-only`) can list and resolve but not change anything.

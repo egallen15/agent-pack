@@ -5,3 +5,4 @@ export * from "./targets.ts";
 export * from "./regions.ts";
 export * from "./apply.ts";
 export * from "./offline.ts";
+export * from "./manifest.ts";

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Kind, RecordData } from "@agent-pack/schema";
+import type { Kind, Manifest, RecordData } from "@agent-pack/schema";
 import type { RecordRepository } from "@agent-pack/files";
 
 /** The roster API, as the CLI sees it. Mirrors apps/server/src/app.ts. */
@@ -149,6 +149,10 @@ export class ApiClient implements RecordRepository {
 
   resolveRoster(id: string, version?: number): Promise<ResolvedRoster> {
     return this.request("GET", `/api/rosters/${encodeURIComponent(id)}/resolve${version ? `?version=${version}` : ""}`);
+  }
+
+  manifest(id: string, version?: number): Promise<Manifest> {
+    return this.request("GET", `/api/rosters/${encodeURIComponent(id)}/manifest${version ? `?version=${version}` : ""}`);
   }
 
   private recordPath(kind: Kind, id: string): string {

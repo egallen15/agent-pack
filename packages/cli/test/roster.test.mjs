@@ -182,3 +182,20 @@ test("apply --from works offline from an exported folder", { skip }, () => {
   assert.match(r.out, /core \(from folder\) for copilot/);
   assert.ok(fs.existsSync(path.join(repo, ".github/agents/planner.agent.md")));
 });
+
+test("manifest prints what hum runs, from the server or a folder", { skip }, () => {
+  let r = ap(["manifest", "core"]);
+  assert.equal(r.code, 0, r.err);
+  const live = JSON.parse(r.out);
+  assert.equal(live.schema, "agent-pack.manifest/v1");
+  assert.ok(live.agents.some((a) => a.id === "planner" && a.prompt.length > 0));
+
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-manifest-"));
+  assert.equal(ap(["export", folder]).code, 0);
+  const out = path.join(folder, "manifest.json");
+  r = ap(["manifest", "core", `--from=${folder}`, `--out=${out}`], { env: { AGENT_PACK_CONFIG: "/nonexistent/config.json" } });
+  assert.equal(r.code, 0, r.err);
+  const offline = JSON.parse(fs.readFileSync(out, "utf8"));
+  assert.equal(offline.roster.version, 0);
+  assert.deepEqual(offline.agents.map((a) => a.id), live.agents.map((a) => a.id));
+});

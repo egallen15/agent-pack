@@ -27,6 +27,7 @@ export const ROSTER_COMMANDS = new Set([
   "logout",
   "whoami",
   "apply",
+  "manifest",
 ]);
 
 interface Parsed {
@@ -68,6 +69,7 @@ export async function runRosterCommand(command: string, argv: string[]): Promise
     );
   }
   if (command === "apply" && args.flags.has("from")) return apply(null, args);
+  if (command === "manifest" && args.flags.has("from")) return manifest(null, args);
   const connection = loadConnection();
   if (!connection) {
     throw new Error("Not connected to a roster server. Run: agent-pack login <url> <key>");
@@ -226,6 +228,9 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
     case "apply":
       return apply(records, { positionals, flags });
 
+    case "manifest":
+      return manifest(records, { positionals, flags });
+
     case "import": {
       const { importFromFolder, importRecords, readCorePack } = await import("@agent-pack/files");
       const options = { publish: flags.has("publish"), ...(stringFlag(flags, "note") ? { note: stringFlag(flags, "note")! } : {}) };
@@ -333,6 +338,31 @@ async function apply(records: ApiClient | null, { positionals, flags }: Parsed):
     console.log("\nThe repo is out of date with the roster. Run without --check to apply.");
     process.exitCode = 1;
   }
+}
+
+/** Print (or write) the manifest hum reads for a roster. `--from` builds it from an exported folder. */
+async function manifest(records: ApiClient | null, { positionals, flags }: Parsed): Promise<void> {
+  const id = positionals[0];
+  if (!id) throw new UsageError("Usage: agent-pack manifest <roster> [--version=N] [--from=<folder>] [--out=<file>]");
+  let result;
+  const from = stringFlag(flags, "from");
+  if (from) {
+    const [{ readRecordFiles }, { buildManifest, resolveFromRecords }, { parseRecord }] = await Promise.all([
+      import("@agent-pack/files"),
+      import("@agent-pack/render"),
+      import("@agent-pack/schema"),
+    ]);
+    const files = readRecordFiles(path.resolve(from));
+    const models = files.filter((f) => f.kind === "model").map((f) => parseRecord("model", f.data));
+    result = buildManifest(resolveFromRecords(files, id), models);
+  } else {
+    result = await records!.manifest(id, intFlag(flags, "version"));
+  }
+  const out = stringFlag(flags, "out");
+  const text = JSON.stringify(result, null, 2) + "\n";
+  if (!out) return void process.stdout.write(text);
+  fs.writeFileSync(path.resolve(out), text);
+  console.log(`Wrote the manifest for ${result.roster.id} v${result.roster.version} (${result.agents.length} agents, ${result.digest.slice(0, 19)}…) to ${out}.`);
 }
 
 async function publishAndReport(records: ApiClient, kind: Kind, id: string, flags: Parsed["flags"]): Promise<void> {
@@ -472,6 +502,8 @@ export function printRosterHelp(): void {
       --target=claude-code,codex,copilot (default claude-code)  --to=<repo> (default .)
       --version=N  --from=<export folder> (offline)  --dry-run  --check (exit 1 if out of date)
       --force (take the roster's version over local edits)
+  agent-pack manifest <roster> [--version=N] [--from=<folder>] [--out=<file>]
+                                                   the JSON manifest hum runs the roster from
 
 Kinds: skill, context, tool, model, agent, roster (plurals work too).`);
 }

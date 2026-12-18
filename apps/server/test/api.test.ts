@@ -95,3 +95,59 @@ test("rosters resolve, archive hides from lists", async () => {
   assert.deepEqual((await call("GET", "/api/records/rosters")).body, []);
   assert.equal((await call("GET", "/api/records/rosters?all=1")).body.length, 1);
 });
+
+test("the manifest gives hum each agent's prompt, mapped ladder and pins, with an ETag", async () => {
+  const { Manifest } = await import("@agent-pack/schema");
+  await call("PUT", "/api/records/models/sonnet", { ref: "anthropic:claude-sonnet-5-5", name: "Sonnet 5.5", humAlias: "cloud.sonnet", contextTokens: 200000 });
+  await call("POST", "/api/records/models/sonnet/publish");
+  await call("PUT", "/api/records/context/project", { name: "Project", fileName: "PROJECT.md", body: "# Project\n" });
+  await call("POST", "/api/records/context/project/publish");
+  await call("PUT", "/api/records/agents/builder", {
+    name: "Builder",
+    mission: "Execute one task.",
+    handsOffTo: ["reviewer", "nobody"],
+    loadout: { context: [{ id: "project" }], models: ["ollama:qwen4:35b-a3b", "anthropic:claude-sonnet-5-5"] },
+  });
+  await call("POST", "/api/records/agents/builder/publish");
+  await call("PUT", "/api/records/agents/reviewer", { name: "Reviewer" });
+  await call("POST", "/api/records/agents/reviewer/publish");
+  await call("PUT", "/api/records/rosters/core", { name: "Core", members: [{ id: "builder", alias: "dev" }, { id: "reviewer" }] });
+  await call("POST", "/api/records/rosters/core/publish");
+
+  const res = await app.request("/api/rosters/core/manifest", { headers: { authorization: `Bearer ${readToken}` } });
+  assert.equal(res.status, 200);
+  const manifest = Manifest.parse(await res.json());
+  assert.equal(manifest.roster.version, 1);
+  assert.match(manifest.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(res.headers.get("etag"), `"${manifest.digest}"`);
+
+  const dev = manifest.agents[0]!;
+  assert.equal(dev.id, "dev");
+  assert.equal(dev.agentId, "builder");
+  assert.deepEqual(dev.handsOffTo, ["reviewer"], "only members of this roster");
+  assert.match(dev.prompt, /^Execute one task\.\n\n## Hands off to/);
+  assert.deepEqual(
+    dev.models.map((m) => [m.ref, m.humAlias, m.name]),
+    [
+      ["ollama:qwen4:35b-a3b", null, null],
+      ["anthropic:claude-sonnet-5-5", "cloud.sonnet", "Sonnet 5.5"],
+    ],
+  );
+  assert.deepEqual(dev.context.map((c) => [c.id, c.version, c.path]), [["project", 1, ".agent-pack/context/PROJECT.md"]]);
+
+  const again = await app.request("/api/rosters/core/manifest", {
+    headers: { authorization: `Bearer ${readToken}`, "if-none-match": `"${manifest.digest}"` },
+  });
+  assert.equal(again.status, 304);
+
+  // Anything an agent runs with changing changes the digest.
+  await call("PUT", "/api/records/models/sonnet", { ref: "anthropic:claude-sonnet-5-5", name: "Sonnet 5.5", humAlias: "cloud.sonnet-2" });
+  await call("POST", "/api/records/models/sonnet/publish");
+  const changed = (await call("GET", "/api/rosters/core/manifest", undefined, readToken)).body;
+  assert.notEqual(changed.digest, manifest.digest);
+
+  const schema = await call("GET", "/api/manifest.schema.json", undefined, readToken);
+  assert.equal(schema.status, 200);
+  assert.deepEqual(schema.body.required, ["schema", "roster", "digest", "agents"]);
+  assert.equal((await call("GET", "/api/rosters/core/manifest?version=x")).status, 400);
+});

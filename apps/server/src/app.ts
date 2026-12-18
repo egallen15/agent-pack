@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { KINDS, RecordValidationError, type Kind } from "@agent-pack/schema";
+import { KINDS, manifestJsonSchema, RecordValidationError, type Kind, type Model } from "@agent-pack/schema";
+import { buildManifest } from "@agent-pack/render";
 import { InvalidIdError, NotFoundError, PublishError, type ApiKeyInfo, type Store } from "@agent-pack/store";
 
 export interface AppDeps {
@@ -27,6 +28,8 @@ type Env = { Variables: { key: ApiKeyInfo } };
  *   GET  /api/records/:kind/:id/versions/:version   a number or "latest"
  *   GET  /api/records/:kind/:id/used-by
  *   GET  /api/rosters/:id/resolve[?version=N]
+ *   GET  /api/rosters/:id/manifest[?version=N]      what hum runs; ETag is the manifest digest
+ *   GET  /api/manifest.schema.json                  JSON Schema for the manifest
  */
 export function createApp({ store, webDist }: AppDeps) {
   const app = new Hono<Env>();
@@ -117,6 +120,26 @@ export function createApp({ store, webDist }: AppDeps) {
     if (raw !== undefined && version === undefined) return c.json({ error: "version must be a number" }, 400);
     return c.json(await records.resolveRoster(c.req.param("id"), version));
   });
+
+  api.get("/rosters/:id/manifest", async (c) => {
+    const raw = c.req.query("version");
+    const version = raw === undefined ? undefined : positiveInt(raw);
+    if (raw !== undefined && version === undefined) return c.json({ error: "version must be a number" }, 400);
+    const roster = await records.resolveRoster(c.req.param("id"), version);
+    const models: Model[] = [];
+    for (const summary of await records.list("model")) {
+      const latest = await records.getVersion("model", summary.id);
+      if (latest) models.push(latest.data);
+    }
+    const manifest = buildManifest(roster, models);
+    const etag = `"${manifest.digest}"`;
+    c.header("ETag", etag);
+    c.header("Cache-Control", "no-cache");
+    if (c.req.header("If-None-Match") === etag) return c.body(null, 304);
+    return c.json(manifest);
+  });
+
+  api.get("/manifest.schema.json", (c) => c.json(manifestJsonSchema() as object));
 
   api.notFound((c) => c.json({ error: "Not found" }, 404));
   app.route("/api", api);

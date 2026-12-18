@@ -241,3 +241,90 @@ export function parseModelRef(ref: string): { provider: string; name: string } {
   const i = ref.indexOf(":");
   return { provider: ref.slice(0, i), name: ref.slice(i + 1) };
 }
+
+// ---- Manifest --------------------------------------------------------------------------------
+
+/**
+ * The roster manifest: everything a runtime such as hum needs to run a roster's agents, in one
+ * self-contained document. Served at GET /api/rosters/:id/manifest and printed by
+ * `agent-pack manifest`. The JSON Schema is at GET /api/manifest.schema.json.
+ *
+ * Versioned by `schema`; fields are only ever added within v1.
+ */
+export const MANIFEST_SCHEMA = "agent-pack.manifest/v1";
+
+export const ManifestModel = z.object({
+  /** provider:model, as written in the agent's ladder. */
+  ref: ModelRef,
+  /** The hum ModelAlias for this model, when the model registry names one. */
+  humAlias: z.string().nullable(),
+  /** From the model registry, when the model is registered there. */
+  name: z.string().nullable(),
+  contextTokens: z.number().int().positive().nullable(),
+  inputPricePerMTok: z.number().nonnegative().nullable(),
+  outputPricePerMTok: z.number().nonnegative().nullable(),
+  strengths: z.array(z.string()),
+});
+export type ManifestModel = z.infer<typeof ManifestModel>;
+
+const Pin = z.object({ id: Slug, version: z.number().int().nonnegative() });
+
+export const ManifestAgent = z.object({
+  /** What a plan uses to assign a task: the member's alias in the roster, or the agent id. */
+  id: Slug,
+  agentId: Slug,
+  version: z.number().int().nonnegative(),
+  name: z.string(),
+  role: z.string(),
+  mission: z.string(),
+  owns: z.array(z.string()),
+  doesNot: z.array(z.string()),
+  /** Manifest agent ids (members of this roster) this agent hands work to. */
+  handsOffTo: z.array(Slug),
+  /** The agent's full system prompt: mission, scope, context, skills, tools, then instructions. */
+  prompt: z.string(),
+  /** Model ladder, cheapest first. */
+  models: z.array(ManifestModel),
+  params: z.object({
+    effort: z.enum(["low", "medium", "high", "max"]).optional(),
+    temperature: z.number().optional(),
+    maxTurns: z.number().int().positive().optional(),
+  }),
+  skills: z.array(Pin.extend({ name: z.string(), description: z.string(), body: Skill.shape.body, files: Skill.shape.files })),
+  context: z.array(
+    Pin.extend({
+      name: z.string(),
+      kind: ContextDoc.shape.kind,
+      description: z.string(),
+      /** Where the doc lives in a repo `agent-pack apply` wrote to. */
+      path: z.string(),
+      body: z.string(),
+    }),
+  ),
+  tools: z.array(
+    Pin.extend({
+      name: z.string(),
+      kind: Tool.shape.kind,
+      description: z.string(),
+      config: z.record(z.string(), z.unknown()),
+      /** Env var names the runtime must supply. Never values. */
+      env: z.array(z.string()),
+      /** Only these tool names; empty means all. */
+      allow: z.array(z.string()),
+    }),
+  ),
+});
+export type ManifestAgent = z.infer<typeof ManifestAgent>;
+
+export const Manifest = z.object({
+  schema: z.literal(MANIFEST_SCHEMA),
+  roster: z.object({ id: Slug, version: z.number().int().nonnegative(), name: z.string(), description: z.string() }),
+  /** sha256 of the manifest without this field: changes exactly when anything an agent runs with changes. */
+  digest: z.string(),
+  agents: z.array(ManifestAgent),
+});
+export type Manifest = z.infer<typeof Manifest>;
+
+export function manifestJsonSchema(): unknown {
+  return z.toJSONSchema(Manifest, { io: "output" });
+}

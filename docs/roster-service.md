@@ -123,14 +123,25 @@ drop it with a warning, never silently.
 
 ## hum integration
 
-1. hum reads a roster from the agent-pack API:
-   `GET /rosters/:id/versions/:v/manifest?target=hum` returns each agent with its
-   instructions, skills, context and model ladder as `provider:model` refs.
-2. hum maps refs to its `ModelAlias` records, or registers missing ones.
-3. hum changes this needs (in the hum repo): the planner assigns each task to a
-   roster agent instead of only `text` or `code`; a job records the roster
-   version; the agent's ladder overrides the policy ladder (hum already
-   supports a per-task `ladder`).
+1. hum reads a roster from the agent-pack API with a read-only key:
+   `GET /api/rosters/:id/manifest[?version=N]` (or `agent-pack manifest <roster>`
+   for a file). The manifest (`agent-pack.manifest/v1`, zod `Manifest` in
+   `@agent-pack/schema`, JSON Schema at `GET /api/manifest.schema.json`) has,
+   per agent: the id a plan assigns tasks to (the member alias), mission and
+   scope, a ready system `prompt`, the model ladder as `provider:model` refs
+   with the registry's `humAlias`, name, context size and prices, params, and
+   the pinned skills, context docs and tools.
+2. The `digest` (also the `ETag`, so polling can send `If-None-Match` and get
+   a 304) changes exactly when anything an agent runs with changes, including
+   model registry details that roster versions don't pin. A job records the
+   roster id, version and digest.
+3. hum maps each ladder rung to a `ModelAlias`: `humAlias` when set, otherwise
+   an alias whose `model` equals the ref; rungs it can't map are dropped, and
+   an agent with none left uses the policy ladder.
+4. hum changes this needs (in the hum repo): the planner sees the roster's
+   agents and fills `PlanTask.agent` (the field already exists, unused); the
+   task's ladder comes from the agent; the worker uses the agent's `prompt`,
+   skills and context; a job records the roster version and digest.
 
 ## Migration from the current packs
 
@@ -187,6 +198,11 @@ drop it with a warning, never silently.
     an exported folder, so applying works without the service.
   - The importer no longer copies Mission, Reads, Responsibilities and
     Forbidden behaviors into `instructions`; they live only in the fields.
+
+- **Phase 4, agent-pack side, done:** the manifest schema, `buildManifest` in
+  `packages/render`, `GET /api/rosters/:id/manifest` with an ETag,
+  `GET /api/manifest.schema.json`, and `agent-pack manifest <roster>` (also
+  offline with `--from`). The hum side is next, in the hum repo.
 
 Known gaps: the CLI now depends on the
 private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls

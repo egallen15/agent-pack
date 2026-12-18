@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@agent-pack/files": "0.1.0",
+    "@agent-pack/render": "0.1.0",
     "@agent-pack/schema": "0.1.0",
     "@agent-pack/store": "0.1.0",
     "@hono/node-server": "^1.0.0",
