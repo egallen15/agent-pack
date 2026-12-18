@@ -8,7 +8,18 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm run test -w packages/cli",
+    "build": "tsc -b",
+    "check": "tsc -b",
+    "test": "npm test --workspaces --if-present",
     "pack:cli": "npm pack -w packages/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.0"
   }
 }

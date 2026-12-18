@@ -1,0 +1,172 @@
+# agent-pack as a roster service
+
+Status: draft, 2026-12-18
+
+## Goal
+
+Manage a roster of agents and their loadouts in one place, and run them
+anywhere. You browse and change each agent's skills, context, tools and models
+in a web app or Mac app (or the CLI). Then you push a roster into a repo
+(Claude Code, Codex, Copilot) or into hum as a swarm.
+
+agent-pack becomes its own service. A database holds the roster; repos and hum
+consume it. agent-pack stays neutral about models and harnesses: hum is one
+consumer, not the owner.
+
+## What changes from today
+
+| Today | New |
+| --- | --- |
+| A **module** is a folder of files copied into a repo | Skills, context docs and tools are records in a library |
+| A **loadout** is a list of modules for a repo | A **loadout** is what one agent is equipped with |
+| Agents are markdown inside `core` | An **agent** is a record with boundaries, instructions and a loadout |
+| No notion of models | Each loadout has a **model ladder** (cheapest first) |
+| No notion of a swarm | A **roster** is a named, versioned set of agents |
+| Source of truth: files in the repo | Source of truth: the database; repos get generated files |
+
+## Data model
+
+Every record below is written to a draft first. **Publish** freezes it as an
+immutable version. Anything that runs an agent (a repo apply, a hum job)
+records exactly which versions it used.
+
+### Library
+
+- **Skill**: `id`, `name`, `description`, `body` (markdown, the SKILL.md),
+  optional extra files, `tags`. Versioned.
+- **ContextDoc**: `id`, `name`, `kind` (project, domain, design, security,
+  architecture, ...), `body` (markdown). Versioned. This covers the "memory docs"
+  idea: an agent loads only the docs its loadout names.
+- **Tool**: `id`, `kind` (`mcp` | `builtin` | `cli`), config (MCP server
+  definition, command, allowed tool names), the names of required env vars or
+  secrets. Never the secret values.
+- **Model**: `ref` (`provider:name`, the same format hum uses, e.g.
+  `anthropic:claude-sonnet-5-5`, `ollama:qwen3-coder:30b`), context window,
+  pricing, strengths and notes. Optional mapping to a hum alias.
+
+### Agents
+
+- **Agent**: `id` (slug, e.g. `ux-agent`), `name`, `role`, `mission` (the one
+  question it answers), `owns[]`, `doesNot[]`, `handsOffTo[]` (agent ids),
+  `instructions` (markdown). This follows the "Agent-pack core team"
+  boundaries note.
+- **Loadout** (one active per agent, versioned):
+  - `skills[]`: skill id plus pinned version
+  - `context[]`: context doc ids
+  - `tools[]`: tool ids, plus a per-agent allow or deny list of tool names
+  - `models[]`: the ladder, cheapest first
+  - `params`: effort, temperature, max turns and so on, when the target supports them
+  - `targets[]`: which harnesses this agent can be rendered for
+
+### Rosters
+
+- **Roster**: `id`, `name`, `description`, `members[]`. Each member is
+  `{ agentId, loadoutVersion | "latest", alias? }`. Versioned. A roster is the
+  swarm: the "fullstack team", the "research desk" and so on.
+
+## Architecture
+
+TypeScript monorepo, matching hum's stack (Node 24, zod, Hono, React + Vite).
+
+```txt
+packages/schema   zod schemas for every record; also emits JSON Schema (for the Mac app)
+packages/store    database access, versioning and publish; import/export as YAML
+packages/render   adapters: roster/agent -> files or a manifest for each target
+apps/server       Hono REST API; serves the web app
+apps/web          roster, agent, loadout editor, library, models, version diffs
+apps/cli          `agent-pack` rewritten in TS; talks to the server API
+apps/mac          later: SwiftUI client of the same API
+```
+
+### Database
+
+**Hosted Postgres on Railway**, as its own Railway project (not hum's
+database). The web app, Mac app, CLI and hum all share one roster across
+machines. Prisma, the same as hum, so the two codebases stay familiar.
+
+- **Environments:** `production` on Railway; local development uses a local
+  Postgres 17, the same setup hum already documents.
+- **Auth:** API keys, hashed in the database, like hum's `ApiKey`. One key per
+  person or client (CLI, web, Mac), and a separate read-only key for hum.
+  The web app signs in with a key at first; real accounts come later if anyone
+  else uses it.
+- **Offline:** the CLI can `export` a roster to YAML and `apply` from that
+  file, so writing into a repo never depends on the service being up.
+- **Backups:** Railway volume backups, plus scheduled `export` of every roster
+  to a git repo as a readable history.
+
+### Git is still a format
+
+- `agent-pack export [roster]` writes YAML plus markdown, one folder per agent,
+  for backup, review or sharing in a repo. `import` reads it back.
+- `agent-pack apply <roster> --target claude-code --to <repo>` renders the
+  files each harness reads. The existing `refresh` drift detection and three-way
+  merge (`classifyRefreshStatus`, `threeWayMergeText`) come over so that local
+  edits in a repo are reported or merged, not overwritten.
+
+### Render targets
+
+| Target | Output |
+| --- | --- |
+| `claude-code` | `.claude/agents/<id>.md` (frontmatter: model, tools), `.claude/skills/<skill>/SKILL.md`, `.mcp.json` entries |
+| `codex` | `AGENTS.md` section per agent, `.codex/skills/...` |
+| `copilot` | `.github/agents` / `.github/prompts`, `.github/skills/...` |
+| `hum` | JSON roster manifest over the API (see below) |
+
+Targets that can't express something (for example, a per-agent model ladder)
+drop it with a warning, never silently.
+
+## hum integration
+
+1. hum reads a roster from the agent-pack API:
+   `GET /rosters/:id/versions/:v/manifest?target=hum` returns each agent with its
+   instructions, skills, context and model ladder as `provider:model` refs.
+2. hum maps refs to its `ModelAlias` records, or registers missing ones.
+3. hum changes this needs (in the hum repo): the planner assigns each task to a
+   roster agent instead of only `text` or `code`; a job records the roster
+   version; the agent's ladder overrides the policy ladder (hum already
+   supports a per-task `ladder`).
+
+## Migration from the current packs
+
+- The skills in `core` (`ap-init`, `ap-plan`, `ap-do`, `ap-check`,
+  `ap-status`) become library skills.
+- `core/files/agents/*.md` (planner, researcher, builder, reviewer, scribe,
+  orchestrator) become agents. The core-team agents from the Obsidian note (pm,
+  ux, api, test, lint, deploy, docs, marketing) are a second seed roster.
+- `context/*` templates become context docs.
+- The `fullstack`, `researcher` and `examples` loadouts become seed rosters.
+- `add` and `refresh` turn into `apply`. The published npm 0.x commands keep
+  working for one release with a deprecation notice. The new CLI ships as 1.0.
+
+## Build phases
+
+0. **Restore source.** `packages/cli` ships only `dist/index.js`. Move it to
+   TypeScript `src/` with a build step, and keep the existing tests passing.
+1. **Schema and store.** zod schemas, Prisma/Postgres store with versioning,
+   API key auth, a Railway project with dev and production, importer
+   for the current packs, YAML export/import, CLI read/write commands
+   (`agents ls`, `agent show`, `loadout set`, `roster ls`).
+2. **Server and web app.** REST API, then the UI: roster view, agent detail
+   with loadout editor, skill/context/tool library, models catalog, diff
+   between versions.
+3. **Render and apply.** Claude Code first, then Codex and Copilot, with drift
+   handling.
+4. **hum.** Manifest endpoint here, then the hum-side changes above.
+5. **Mac app.** SwiftUI over the API, menu bar quick-switch of loadouts.
+
+## Decisions
+
+- 2026-12-18: the database is the source of truth; git is an export format.
+- 2026-12-18: agent-pack is its own service; hum is a consumer.
+- 2026-12-18: hosted Postgres on Railway from day one, with Prisma.
+
+## Open questions
+
+- **Secrets for tools:** store only env var names and resolve them on the
+  consumer (proposed), or keep secrets in the macOS keychain through the Mac app?
+- **Mac app:** native SwiftUI (matches hum's planned `apps/apple`) or a wrapped
+  web app?
+- **Scope of modules:** do `kind` (workflow, integration, domain, control) and
+  `module.toml` survive as a way to bundle skills plus tools plus context, or do
+  loadouts replace them entirely?
