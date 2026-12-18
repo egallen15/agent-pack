@@ -1,10 +1,11 @@
-// Roster commands, run through the built CLI against TEST_DATABASE_URL (wiped on every run).
+// Roster commands, run through the built CLI against a real server on TEST_DATABASE_URL
+// (wiped on every run). A temp config file keeps the test away from ~/.agent-pack.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -13,7 +14,13 @@ if (fs.existsSync(path.join(root, ".env"))) process.loadEnvFile(path.join(root, 
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url ? "TEST_DATABASE_URL is not set" : !/test/.test(new URL(url).pathname) ? "TEST_DATABASE_URL must name a *test* database" : false;
 
+const PORT = 18790 + Math.floor(Math.random() * 1000);
+const SERVER_URL = `http://127.0.0.1:${PORT}`;
+const CONFIG = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "agentpack-cli-config-")), "config.json");
 let store;
+let server;
+let token = "";
+let readToken = "";
 before(async () => {
   if (skip) return;
   const migrate = spawnSync("npx", ["prisma", "migrate", "deploy"], {
@@ -25,25 +32,59 @@ before(async () => {
   const { createStore, openDatabase } = await import("@agent-pack/store");
   store = createStore(openDatabase(url));
   await store.db.$executeRawUnsafe(`TRUNCATE "RecordVersion", "Record", "ApiKey" CASCADE`);
-});
-after(() => store?.close());
+  token = (await store.keys.create("cli-test")).token;
+  readToken = (await store.keys.create("hum", "read")).token;
 
-function ap(args, { input } = {}) {
+  server = spawn("npx", ["tsx", "src/main.ts"], {
+    cwd: path.join(root, "apps/server"),
+    env: { ...process.env, DATABASE_URL: url, PORT: String(PORT), WEB_DIST: "/nonexistent" },
+    stdio: "ignore",
+  });
+  for (let i = 0; i < 100; i += 1) {
+    if (await fetch(`${SERVER_URL}/api/health`).then((r) => r.ok).catch(() => false)) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("server did not start");
+});
+after(async () => {
+  server?.kill();
+  await store?.close();
+});
+
+function ap(args, { input, env = {} } = {}) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
-    env: { ...process.env, AGENT_PACK_DATABASE_URL: url },
+    env: { ...process.env, AGENT_PACK_URL: "", AGENT_PACK_TOKEN: "", AGENT_PACK_CONFIG: CONFIG, ...env },
     encoding: "utf8",
     input,
   });
   return { code: result.status, out: result.stdout, err: result.stderr };
 }
 
-test("roster commands need AGENT_PACK_DATABASE_URL", { skip }, () => {
-  const result = spawnSync(process.execPath, [CLI, "ls"], {
-    env: { ...process.env, AGENT_PACK_DATABASE_URL: "" },
-    encoding: "utf8",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /AGENT_PACK_DATABASE_URL is not set/);
+test("login, whoami, logout", { skip }, () => {
+  let r = ap(["ls"]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /agent-pack login <url> <key>/);
+
+  r = ap(["login", SERVER_URL, "ap_write_wrong"]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /rejected the key/);
+
+  r = ap(["login", SERVER_URL, token]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /as "cli-test" \(write key\)/);
+  assert.equal(fs.statSync(CONFIG).mode & 0o777, 0o600);
+  assert.match(ap(["whoami"]).out, /cli-test \(write key/);
+
+  assert.match(ap(["logout"]).out, /Logged out/);
+  assert.notEqual(ap(["whoami"]).code, 0);
+  // Stay logged in for the rest of the tests.
+  assert.equal(ap(["login", SERVER_URL, token]).code, 0);
+});
+
+test("read keys can't change anything", { skip }, () => {
+  const r = ap(["publish", "agent", "x"], { env: { AGENT_PACK_URL: SERVER_URL, AGENT_PACK_TOKEN: readToken } });
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /read-only/);
 });
 
 test("import the core pack, tweak a loadout, publish, resolve", { skip }, () => {
@@ -98,13 +139,8 @@ test("put, export and import round trip", { skip }, () => {
   assert.match(ap(["show", "agent", "ux-agent", "--published"]).out, /# agent ux-agent v2[\s\S]*How should it feel\?/);
 });
 
-test("keys: create shows the token once, ls hides it, revoke", { skip }, () => {
-  const created = ap(["keys", "create", "hum", "--read-only"]);
-  const token = /(ap_read_\S+)/.exec(created.out)?.[1];
-  assert.ok(token, created.out);
-  const listed = ap(["keys", "ls"]).out;
-  assert.match(listed, /hum\s+read/);
-  assert.ok(!listed.includes(token));
-  assert.match(ap(["keys", "revoke", token.slice(0, 14)]).out, /Revoked key "hum"/);
-  assert.match(ap(["keys", "ls"]).out, /revoked/);
+test("keys are managed on the server", { skip }, () => {
+  const r = ap(["keys", "create", "x"]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /npm run admin -w @agent-pack\/server -- key create/);
 });

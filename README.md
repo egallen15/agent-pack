@@ -396,11 +396,14 @@ npm run migrate:deploy -w packages/store            # or: npm run migrate -w pac
 npm test                                            # builds, then runs every package's tests
 ```
 
-Try the roster commands against your local database:
+Run the server and connect the CLI:
 
 ```bash
-export AGENT_PACK_DATABASE_URL=postgresql://agentpack:agentpack@127.0.0.1:5432/agentpack
-node packages/cli/dist/index.js import --packs --publish
+npm run admin -w @agent-pack/server -- import-packs --publish   # load the core roster
+npm run admin -w @agent-pack/server -- key create me            # prints a key once
+npm run dev -w @agent-pack/server                               # http://127.0.0.1:8790
+
+node packages/cli/dist/index.js login http://127.0.0.1:8790 ap_write_…
 node packages/cli/dist/index.js ls agents
 node packages/cli/dist/index.js loadout reviewer --add-skill=ap-check --models=ollama:qwen4:35b-a3b,anthropic:claude-sonnet-5-5
 node packages/cli/dist/index.js publish agent reviewer
@@ -408,15 +411,18 @@ node packages/cli/dist/index.js resolve core
 node packages/cli/dist/index.js help roster
 ```
 
-The roster commands use `AGENT_PACK_DATABASE_URL`, never `DATABASE_URL`, so
-running them inside another project can't touch that project's database.
+`login` saves the server URL and key to `~/.agent-pack/config.json` (mode 600).
+`AGENT_PACK_URL` and `AGENT_PACK_TOKEN` override it. Read-only keys
+(`key create hum --read-only`) can list and resolve but not change anything.
 
 Monorepo packages:
 
 - `packages/cli` -> npm package `@agent-pack/cli`
 - `packages/packs` -> npm package `@agent-pack/packs`
 - `packages/schema` -> record schemas (zod), shared by every surface
-- `packages/store` -> Prisma/Postgres store, folder export/import, core pack importer
+- `packages/files` -> folder format (AGENT.md, SKILL.md, YAML) and core pack importer, no database
+- `packages/store` -> Prisma/Postgres store: drafts, versions, roster resolution, API keys
+- `apps/server` -> Hono roster API, admin script, serves the web app
 
 ## Status
 

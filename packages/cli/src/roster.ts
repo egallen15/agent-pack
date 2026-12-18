@@ -4,12 +4,9 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { KINDS, parseKind, type Kind, type Loadout } from "@agent-pack/schema";
-import type { RecordSummary, Store } from "@agent-pack/store";
+import { ApiClient, clearConnection, loadConnection, saveConnection, type RecordSummary } from "./client.js";
 
-/**
- * Roster commands. In phase 1 they talk to Postgres directly through AGENT_PACK_DATABASE_URL;
- * in phase 2 they move to the HTTP API and these commands keep their shape.
- */
+/** Roster commands. They talk to the roster API; `agent-pack login <url> <key>` connects. */
 
 export const ROSTER_COMMANDS = new Set([
   "ls",
@@ -26,6 +23,9 @@ export const ROSTER_COMMANDS = new Set([
   "import",
   "export",
   "keys",
+  "login",
+  "logout",
+  "whoami",
 ]);
 
 interface Parsed {
@@ -56,30 +56,33 @@ export async function runRosterCommand(command: string, argv: string[]): Promise
     printRosterHelp();
     return;
   }
-  const store = await openStore();
-  try {
-    await dispatch(store, command, args);
-  } finally {
-    await store.close();
+  if (command === "login") return login(args);
+  if (command === "logout") {
+    console.log(clearConnection() ? "Logged out." : "Not logged in.");
+    return;
   }
-}
-
-async function openStore(): Promise<Store> {
-  const url = process.env.AGENT_PACK_DATABASE_URL;
-  if (!url) {
-    throw new Error(
-      "AGENT_PACK_DATABASE_URL is not set. Point it at the roster database, e.g.\n" +
-        "  export AGENT_PACK_DATABASE_URL=postgresql://agentpack:agentpack@127.0.0.1:5432/agentpack",
+  if (command === "keys") {
+    throw new UsageError(
+      "API keys are managed on the server: npm run admin -w @agent-pack/server -- key create|ls|revoke",
     );
   }
-  const { createStore, openDatabase } = await import("@agent-pack/store");
-  return createStore(openDatabase(url));
+  const connection = loadConnection();
+  if (!connection) {
+    throw new Error("Not connected to a roster server. Run: agent-pack login <url> <key>");
+  }
+  await dispatch(new ApiClient(connection), command, args);
 }
 
-async function dispatch(store: Store, command: string, { positionals, flags }: Parsed): Promise<void> {
-  const { records, keys } = store;
+async function login({ positionals }: Parsed): Promise<void> {
+  const [url, token = process.env.AGENT_PACK_TOKEN] = positionals;
+  if (!url || !token) throw new UsageError("Usage: agent-pack login <url> <key>   (or set AGENT_PACK_TOKEN)");
+  const me = await new ApiClient({ url, token }).me();
+  const file = saveConnection({ url, token });
+  console.log(`Logged in to ${url} as "${me.name}" (${me.scope} key). Saved to ${file}.`);
+}
+
+async function dispatch(records: ApiClient, command: string, { positionals, flags }: Parsed): Promise<void> {
   const json = flags.has("json");
-  const by = stringFlag(flags, "by") ?? `cli:${os.userInfo().username}`;
 
   const kindAndId = (): [Kind, string] => {
     const [rawKind, id] = positionals;
@@ -88,6 +91,11 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
   };
 
   switch (command) {
+    case "whoami": {
+      const me = await records.me();
+      return json ? print(me) : console.log(`${me.name} (${me.scope} key ${me.prefix}…)`);
+    }
+
     case "ls": {
       const raw = positionals[0];
       const kinds = raw ? [parseKind(raw)] : KINDS;
@@ -125,7 +133,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
       if (rows.length === 0) return console.log(`${kind} "${id}" has not been published.`);
       table(
         ["version", "published", "by", "note"],
-        rows.map((r) => [`v${r.version}`, r.createdAt.toISOString().slice(0, 16).replace("T", " "), r.publishedBy ?? "", r.note ?? ""]),
+        rows.map((r) => [`v${r.version}`, r.createdAt.slice(0, 16).replace("T", " "), r.publishedBy ?? "", r.note ?? ""]),
       );
       return;
     }
@@ -138,7 +146,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
       const text = source === "-" ? fs.readFileSync(0, "utf8") : fs.readFileSync(source, "utf8");
       const saved = await records.saveDraft(kind, id, YAML.parse(text));
       console.log(`Saved draft ${kind} ${id} (${status(saved)}).`);
-      if (flags.has("publish")) await publishAndReport(store, kind, id, flags, by);
+      if (flags.has("publish")) await publishAndReport(records, kind, id, flags);
       return;
     }
 
@@ -158,7 +166,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
 
     case "publish": {
       const [kind, id] = kindAndId();
-      await publishAndReport(store, kind, id, flags, by);
+      await publishAndReport(records, kind, id, flags);
       return;
     }
 
@@ -170,7 +178,7 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
       const changed = applyLoadoutFlags(record.draft.loadout, flags);
       if (changed) {
         await records.saveDraft("agent", id, record.draft);
-        if (flags.has("publish")) await publishAndReport(store, "agent", id, flags, by);
+        if (flags.has("publish")) await publishAndReport(records, "agent", id, flags);
       }
       const loadout = (await records.get("agent", id))!.draft.loadout;
       if (json) return print(loadout);
@@ -215,14 +223,14 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
 
     case "import": {
       const { importFromFolder, importRecords, readCorePack } = await import("@agent-pack/files");
-      const options = { publish: flags.has("publish"), by, ...(stringFlag(flags, "note") ? { note: stringFlag(flags, "note")! } : {}) };
+      const options = { publish: flags.has("publish"), ...(stringFlag(flags, "note") ? { note: stringFlag(flags, "note")! } : {}) };
       let result;
       if (flags.has("packs")) {
-        result = await importRecords(store.records, readCorePack(resolvePacksRoot()), options);
+        result = await importRecords(records, readCorePack(resolvePacksRoot()), options);
       } else {
         const dir = positionals[0];
         if (!dir) throw new UsageError("Usage: agent-pack import <folder> [--publish]  |  agent-pack import --packs [--publish]");
-        result = await importFromFolder(store.records, path.resolve(dir), options);
+        result = await importFromFolder(records, path.resolve(dir), options);
       }
       if (json) return print(result);
       console.log(`Saved ${result.saved.length} draft(s).`);
@@ -241,43 +249,17 @@ async function dispatch(store: Store, command: string, { positionals, flags }: P
       if (!dir) throw new UsageError("Usage: agent-pack export <folder> [--kind=agent,roster]");
       const kindFlag = stringFlag(flags, "kind");
       const kinds = kindFlag ? kindFlag.split(",").map(parseKind) : undefined;
-      const written = await exportToFolder(store.records, path.resolve(dir), kinds);
+      const written = await exportToFolder(records, path.resolve(dir), kinds);
       console.log(`Wrote ${written.length} file(s) to ${dir}.`);
       return;
     }
 
-    case "keys": {
-      const [sub, arg] = positionals;
-      if (sub === "create") {
-        if (!arg) throw new UsageError("Usage: agent-pack keys create <name> [--read-only]");
-        const { token, key } = await keys.create(arg, flags.has("read-only") ? "read" : "write");
-        console.log(`Created ${key.scope} key "${key.name}". Copy it now; it can't be shown again:\n\n  ${token}\n`);
-        return;
-      }
-      if (sub === "ls" || sub === undefined) {
-        const rows = await keys.list();
-        if (json) return print(rows);
-        if (rows.length === 0) return console.log("No API keys.");
-        table(
-          ["prefix", "name", "scope", "last used", "status"],
-          rows.map((k) => [k.prefix, k.name, k.scope, k.lastUsedAt?.toISOString().slice(0, 10) ?? "never", k.revokedAt ? "revoked" : "active"]),
-        );
-        return;
-      }
-      if (sub === "revoke") {
-        if (!arg) throw new UsageError("Usage: agent-pack keys revoke <prefix|id>");
-        const key = await keys.revoke(arg);
-        console.log(`Revoked key "${key.name}" (${key.prefix}).`);
-        return;
-      }
-      throw new UsageError("Usage: agent-pack keys create|ls|revoke");
-    }
   }
 }
 
-async function publishAndReport(store: Store, kind: Kind, id: string, flags: Parsed["flags"], by: string): Promise<void> {
+async function publishAndReport(records: ApiClient, kind: Kind, id: string, flags: Parsed["flags"]): Promise<void> {
   const note = stringFlag(flags, "note");
-  const result = await store.records.publish(kind, id, { by, ...(note ? { note } : {}) });
+  const result = await records.publish(kind, id, note ? { note } : {});
   console.log(result.created ? `Published ${kind} ${id} v${result.version}.` : `${kind} ${id} is unchanged since v${result.version}.`);
 }
 
@@ -391,7 +373,8 @@ function table(headers: string[], rows: string[][]): void {
 }
 
 export function printRosterHelp(): void {
-  console.log(`Roster commands (need AGENT_PACK_DATABASE_URL):
+  console.log(`Roster commands (connect first with: agent-pack login <url> <key>):
+  agent-pack login <url> <key> | logout | whoami
   agent-pack ls [kind] [--all] [--json]            list skills, context, tools, models, agents, rosters
   agent-pack show <kind> <id> [--version=N]        the draft, or a published version
   agent-pack history <kind> <id>                   published versions
@@ -407,7 +390,6 @@ export function printRosterHelp(): void {
   agent-pack import <folder> [--publish]           load a folder in the export format
   agent-pack import --packs [--publish]            load the official core pack as a roster
   agent-pack export <folder> [--kind=agent,...]    write drafts as a folder (AGENT.md, SKILL.md, YAML)
-  agent-pack keys create <name> [--read-only] | keys ls | keys revoke <prefix>
 
 Kinds: skill, context, tool, model, agent, roster (plurals work too).`);
 }
