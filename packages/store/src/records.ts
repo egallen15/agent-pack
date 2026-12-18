@@ -48,6 +48,22 @@ export class NotFoundError extends Error {
   }
 }
 
+/** Publishing failed because a reference is missing or unpublished. */
+export class PublishError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PublishError";
+  }
+}
+
+/** The id isn't a valid slug. */
+export class InvalidIdError extends Error {
+  constructor(id: string) {
+    super(`invalid id "${id}": use lowercase letters, numbers and dashes`);
+    this.name = "InvalidIdError";
+  }
+}
+
 /** A fully resolved roster: every agent version with the exact skills, context and tools it pins. */
 export interface ResolvedRoster {
   id: string;
@@ -227,17 +243,17 @@ async function pinReferences<K extends Kind>(tx: Tx, kind: K, data: RecordData[K
 
   const pin = async (refKind: Kind, ref: Ref): Promise<number> => {
     const target = await tx.record.findUnique({ where: { kind_id: { kind: refKind, id: ref.id } } });
-    if (!target) throw new Error(`cannot publish: ${refKind} "${ref.id}" does not exist`);
+    if (!target) throw new PublishError(`cannot publish: ${refKind} "${ref.id}" does not exist`);
     if (ref.version !== undefined) {
       const exists = await tx.recordVersion.findUnique({
         where: { kind_id_version: { kind: refKind, id: ref.id, version: ref.version } },
         select: { version: true },
       });
-      if (!exists) throw new Error(`cannot publish: ${refKind} "${ref.id}" has no version ${ref.version}`);
+      if (!exists) throw new PublishError(`cannot publish: ${refKind} "${ref.id}" has no version ${ref.version}`);
       return ref.version;
     }
     if (target.latestVersion === null) {
-      throw new Error(`cannot publish: ${refKind} "${ref.id}" has never been published`);
+      throw new PublishError(`cannot publish: ${refKind} "${ref.id}" has never been published`);
     }
     return target.latestVersion;
   };
@@ -272,7 +288,7 @@ function summarize(
 
 function assertSlug(id: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || id.length > 64) {
-    throw new Error(`invalid id "${id}": use lowercase letters, numbers and dashes`);
+    throw new InvalidIdError(id);
   }
   return id;
 }

@@ -1,0 +1,20 @@
+{
+  "name": "@agent-pack/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "agent-pack roster API: records, versions, roster resolution. Serves the web app. One Railway service.",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "admin": "tsx --env-file-if-exists=../../.env src/admin.ts",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@agent-pack/files": "0.1.0",
+    "@agent-pack/schema": "0.1.0",
+    "@agent-pack/store": "0.1.0",
+    "@hono/node-server": "^1.0.0",
+    "hono": "^4.0.0"
+  }
+}

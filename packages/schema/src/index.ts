@@ -197,12 +197,23 @@ export function parseKind(value: string): Kind {
   return kind;
 }
 
-/** Validate a record of the given kind, filling defaults. Throws a readable error. */
+/** A record failed validation. `issues` are "path: message" lines. */
+export class RecordValidationError extends Error {
+  constructor(
+    readonly kind: Kind,
+    readonly issues: string[],
+  ) {
+    super(`invalid ${kind}:\n  ${issues.join("\n  ")}`);
+    this.name = "RecordValidationError";
+  }
+}
+
+/** Validate a record of the given kind, filling defaults. Throws RecordValidationError. */
 export function parseRecord<K extends Kind>(kind: K, data: unknown): RecordData[K] {
   const result = schemas[kind].safeParse(data);
   if (!result.success) {
     const issues = result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
-    throw new Error(`invalid ${kind}:\n  ${issues.join("\n  ")}`);
+    throw new RecordValidationError(kind, issues);
   }
   return result.data as RecordData[K];
 }

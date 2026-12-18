@@ -5,7 +5,8 @@
   "description": "Monorepo for the agent-pack CLI and official packs.",
   "license": "MIT",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "build": "npm run generate -w packages/store && tsc -b",

@@ -35,8 +35,11 @@ export class KeyStore {
     if (!row || row.revokedAt) return null;
     // findUnique already matched on the hash; compare again in constant time as a guard.
     if (!timingSafeEqual(Buffer.from(row.hash), Buffer.from(hash))) return null;
-    const updated = await this.db.apiKey.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } });
-    return toInfo(updated);
+    // Throttle the write: once a minute is plenty for "last used".
+    if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
+      return toInfo(await this.db.apiKey.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }));
+    }
+    return toInfo(row);
   }
 
   async list(): Promise<ApiKeyInfo[]> {
