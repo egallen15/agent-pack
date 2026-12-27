@@ -23,13 +23,21 @@
     "agentpack": "dist/index.js"
   },
   "files": [
-    "dist/"
+    "dist/",
+    "!dist/**/*.map",
+    "!dist/**/*.tsbuildinfo"
   ],
   "scripts": {
-    "test": "node --test",
-    "prepublishOnly": "node -e \"const fs=require('fs');fs.accessSync('dist/index.js');\""
+    "build": "tsc -b",
+    "test": "tsc -b && node --test --test-concurrency=1 test/",
+    "prepublishOnly": "tsc -b"
   },
   "dependencies": {
-    "@agent-pack/packs": "0.1.0"
-  }
+    "@agent-pack/files": "0.1.0",
+    "@agent-pack/packs": "0.1.0",
+    "@agent-pack/render": "0.1.0",
+    "@agent-pack/schema": "0.1.0",
+    "yaml": "^2.0.0"
+  },
+  "type": "module"
 }

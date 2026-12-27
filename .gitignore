@@ -28,3 +28,8 @@ node_modules/
 ### Agent Pack runtime artifacts
 .agent-pack/runs/
 *.tgz
+### Build output
+packages/*/dist/
+apps/*/dist/
+*.tsbuildinfo
+packages/store/src/generated/

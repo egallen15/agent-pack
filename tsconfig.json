@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/schema"
+    },
+    {
+      "path": "packages/files"
+    },
+    {
+      "path": "packages/render"
+    },
+    {
+      "path": "packages/store"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "apps/server"
+    }
+  ]
+}

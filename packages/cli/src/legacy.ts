@@ -1,10 +1,15 @@
-#!/usr/bin/env node
+// The 0.x repo-install commands (add, refresh, list, info, clean-empty-dirs), ported as-is from
+// the old dist/index.js. Loosely typed on purpose: `apply` replaces these in phase 3.
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { createRequire } from "node:module";
+import { classifyRefreshStatus, threeWayMergeText } from "@agent-pack/render";
 
-const fs = require("fs");
-const path = require("path");
-const readline = require("readline");
+const require = createRequire(import.meta.url);
+const __dirname = import.meta.dirname;
 
-const EXIT_CODES = {
+export const EXIT_CODES = {
   OK: 0,
   ERROR: 1,
   RESOLVER_ERROR: 2,
@@ -16,16 +21,7 @@ const ROOT_PLATFORM_DIRS = new Set([".claude", ".codex", ".github", ".vscode"]);
 const REFRESH_SCOPES = new Set(["all", "context", "work"]);
 const REFRESH_MODES = new Set(["report", "merge", "reset"]);
 
-main().catch((error) => {
-  console.error(error.message || String(error));
-  if (typeof error.code === "number") {
-    process.exit(error.code);
-  }
-  process.exit(EXIT_CODES.ERROR);
-});
-
-async function main() {
-  const argv = process.argv.slice(2);
+export async function main(argv = process.argv.slice(2)) {
   const { command, positionals, flags } = parseArgv(argv);
 
   if (flags.help || !command) {
@@ -137,7 +133,7 @@ function parseArgv(argv) {
     mode: "report",
   };
 
-  const positionals = [];
+  const positionals: any[] = [];
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -234,6 +230,8 @@ function printHelp() {
   console.log("  agent-pack list [--type=all|module|loadout]");
   console.log("  agent-pack info <id> [--json]");
   console.log("");
+  console.log("Roster commands (agents, loadouts, rosters): agent-pack help roster");
+  console.log("");
   console.log("Examples:");
   console.log("  npx agent-pack add core");
   console.log("  npx agent-pack add module:research");
@@ -256,8 +254,8 @@ function printHelp() {
 
 function loadCatalog() {
   const packsRoot = resolvePacksRoot();
-  const modules = new Map();
-  const loadouts = new Map();
+  const modules = new Map<string, any>();
+  const loadouts = new Map<string, any>();
 
   const coreDir = path.join(packsRoot, "core");
   if (fs.existsSync(coreDir)) {
@@ -319,10 +317,10 @@ function resolvePacksRoot() {
 
 function runList(catalog, flags) {
   const modules = Array.from(catalog.modules.values())
-    .map((entry) => entry.manifest)
+    .map((entry: any) => entry.manifest)
     .sort((a, b) => a.id.localeCompare(b.id));
   const loadouts = Array.from(catalog.loadouts.values())
-    .map((entry) => entry.loadout)
+    .map((entry: any) => entry.loadout)
     .sort((a, b) => a.id.localeCompare(b.id));
 
   if (flags.json) {
@@ -356,7 +354,7 @@ function runInfo(catalog, rawId, flags) {
   }
 
   const spec = parseSpecifier(rawId);
-  let payload = null;
+  let payload: any = null;
 
   if (spec.kind === "loadout") {
     const entry = catalog.loadouts.get(spec.id);
@@ -404,8 +402,8 @@ function parseSpecifier(value) {
 function resolveSelection(catalog, rawSpecifier) {
   const moduleIds = new Set();
   const loadoutIds = new Set();
-  const pendingModules = [];
-  const pendingLoadouts = [];
+  const pendingModules: any[] = [];
+  const pendingLoadouts: any[] = [];
 
   const addSpecifier = (specifier) => {
     if (specifier.kind === "module") {
@@ -425,7 +423,7 @@ function resolveSelection(catalog, rawSpecifier) {
     const loadoutEntry = catalog.loadouts.get(loadoutId);
     if (!loadoutEntry) {
       const error = new Error(`Loadout not found: ${loadoutId}`);
-      error.code = EXIT_CODES.RESOLVER_ERROR;
+      (error as any).code = EXIT_CODES.RESOLVER_ERROR;
       throw error;
     }
 
@@ -445,7 +443,7 @@ function resolveSelection(catalog, rawSpecifier) {
     const moduleEntry = catalog.modules.get(moduleId);
     if (!moduleEntry) {
       const error = new Error(`Module not found: ${moduleId}`);
-      error.code = EXIT_CODES.RESOLVER_ERROR;
+      (error as any).code = EXIT_CODES.RESOLVER_ERROR;
       throw error;
     }
 
@@ -456,7 +454,7 @@ function resolveSelection(catalog, rawSpecifier) {
         const error = new Error(
           `Module '${moduleId}' requires '${required}', but '${required}' was not found in catalog.`
         );
-        error.code = EXIT_CODES.RESOLVER_ERROR;
+        (error as any).code = EXIT_CODES.RESOLVER_ERROR;
         throw error;
       }
       pendingModules.push(required);
@@ -470,7 +468,7 @@ function resolveSelection(catalog, rawSpecifier) {
         const error = new Error(
           `Conflict detected: module '${moduleId}' conflicts with '${conflicting}'.`
         );
-        error.code = EXIT_CODES.RESOLVER_ERROR;
+        (error as any).code = EXIT_CODES.RESOLVER_ERROR;
         throw error;
       }
     }
@@ -493,14 +491,14 @@ function resolveSelection(catalog, rawSpecifier) {
 
 async function installSelection(catalog, selection, flags) {
   const cwd = process.cwd();
-  const actions = [];
-  const filesWritten = [];
+  const actions: any[] = [];
+  const filesWritten: any[] = [];
 
   const agentpackRoot = path.join(cwd, ".agent-pack");
   const coreRoot = path.join(agentpackRoot, "core");
   const modulesRoot = path.join(agentpackRoot, "modules");
   const loadoutsRoot = path.join(agentpackRoot, "loadouts");
-  const moduleInstallRoots = new Map();
+  const moduleInstallRoots = new Map<string, any>();
 
   if (!flags.dryRun) {
     fs.mkdirSync(coreRoot, { recursive: true });
@@ -717,7 +715,7 @@ function copyTreeToRoot({
   }
 }
 
-function resolveMaterializedTargetPath({ destinationRoot, relativePath, firstPart, moduleDir }) {
+function resolveMaterializedTargetPath({ destinationRoot, relativePath, firstPart, moduleDir }: any) {
   if (ROOT_PLATFORM_DIRS.has(firstPart)) {
     return path.join(destinationRoot, relativePath);
   }
@@ -739,7 +737,7 @@ function isManagedAgentPackPath(destinationRoot, targetPath) {
   return targetPath === managedRoot || targetPath.startsWith(`${managedRoot}${path.sep}`);
 }
 
-function writeIfAllowed({ flags, sourcePath, targetPath, content, actions, filesWritten, force }) {
+function writeIfAllowed({ flags, sourcePath, targetPath, content, actions, filesWritten, force }: any) {
   const exists = fs.existsSync(targetPath);
 
   if (exists && !force) {
@@ -805,7 +803,7 @@ async function assertOverwriteConfirmed(flags) {
       const error = new Error(
         "Overwriting AGENTS.md requires --force-agents-md when running non-interactively."
       );
-      error.code = EXIT_CODES.AGENTS_OVERWRITE_ERROR;
+      (error as any).code = EXIT_CODES.AGENTS_OVERWRITE_ERROR;
       throw error;
     }
     return;
@@ -821,7 +819,7 @@ async function assertOverwriteConfirmed(flags) {
 
   if (phrase.trim() !== "OVERWRITE AGENTS.md") {
     const error = new Error("AGENTS.md overwrite not confirmed.");
-    error.code = EXIT_CODES.AGENTS_OVERWRITE_ERROR;
+    (error as any).code = EXIT_CODES.AGENTS_OVERWRITE_ERROR;
     throw error;
   }
 }
@@ -849,8 +847,8 @@ function selectAgentsTemplate(catalog, selection) {
 
 function refreshSelection(catalog, selection, flags) {
   const cwd = process.cwd();
-  const actions = [];
-  const filesWritten = [];
+  const actions: any[] = [];
+  const filesWritten: any[] = [];
   const state = loadSystemState(cwd);
   const timestamp = formatTimestamp();
 
@@ -901,9 +899,9 @@ function refreshSelection(catalog, selection, flags) {
       }
 
       const localText = fs.readFileSync(localPath, "utf8");
-      const basePath = hasBaseSnapshot ? path.join(baseSnapshotDir, relativeFile) : null;
-      const baseExists = basePath ? fs.existsSync(basePath) : false;
-      const baseText = baseExists ? fs.readFileSync(basePath, "utf8") : null;
+      const basePath = hasBaseSnapshot && baseSnapshotDir ? path.join(baseSnapshotDir, relativeFile) : null;
+      const baseExists = basePath !== null && fs.existsSync(basePath);
+      const baseText = baseExists && basePath ? fs.readFileSync(basePath, "utf8") : null;
 
       const status = classifyRefreshStatus({ localText, nextText, baseText, hasBase: baseExists });
       actions.push(`${status}: ${toPosix(path.join(".agent-pack", "core", relativeFile))}`);
@@ -942,7 +940,7 @@ function refreshSelection(catalog, selection, flags) {
         continue;
       }
 
-      const merged = threeWayMergeText(baseText, localText, nextText);
+      const merged = threeWayMergeText(baseText!, localText, nextText);
       if (!merged.clean) {
         hadConflicts = true;
         const conflictPath = writeConflictArtifact({
@@ -995,22 +993,6 @@ function refreshSelection(catalog, selection, flags) {
   return { actions, filesWritten };
 }
 
-function classifyRefreshStatus({ localText, nextText, baseText, hasBase }) {
-  if (localText === nextText) {
-    return "unchanged";
-  }
-  if (!hasBase) {
-    return "conflict-risk";
-  }
-  if (localText === baseText && nextText !== baseText) {
-    return "new-template";
-  }
-  if (nextText === baseText && localText !== baseText) {
-    return "customized";
-  }
-  return "conflict-risk";
-}
-
 function writeConflictArtifact({ cwd, timestamp, relativeFile, localText, nextText, baseText, dryRun, filesWritten }) {
   const target = path.join(cwd, ".agent-pack", "system", "conflicts", timestamp, `${relativeFile}.patch`);
   const body = [
@@ -1035,67 +1017,9 @@ function writeConflictArtifact({ cwd, timestamp, relativeFile, localText, nextTe
   return target;
 }
 
-function threeWayMergeText(baseText, localText, nextText) {
-  if (localText === nextText) {
-    return { clean: true, output: localText };
-  }
-  if (localText === baseText) {
-    return { clean: true, output: nextText };
-  }
-  if (nextText === baseText) {
-    return { clean: true, output: localText };
-  }
-
-  const base = splitLines(baseText);
-  const local = splitLines(localText);
-  const next = splitLines(nextText);
-  const out = [];
-  const max = Math.max(base.lines.length, local.lines.length, next.lines.length);
-
-  for (let i = 0; i < max; i += 1) {
-    const b = lineAt(base.lines, i);
-    const l = lineAt(local.lines, i);
-    const n = lineAt(next.lines, i);
-
-    if (l === n) {
-      if (l != null) out.push(l);
-      continue;
-    }
-    if (l === b) {
-      if (n != null) out.push(n);
-      continue;
-    }
-    if (n === b) {
-      if (l != null) out.push(l);
-      continue;
-    }
-    return { clean: false, output: localText };
-  }
-
-  const newline = local.hasFinalNewline || next.hasFinalNewline || base.hasFinalNewline;
-  return { clean: true, output: `${out.join("\n")}${newline ? "\n" : ""}` };
-}
-
-function splitLines(value) {
-  const normalized = value.replace(/\r\n/g, "\n");
-  const hasFinalNewline = normalized.endsWith("\n");
-  const lines = normalized.split("\n");
-  if (hasFinalNewline) {
-    lines.pop();
-  }
-  return { lines, hasFinalNewline };
-}
-
-function lineAt(lines, index) {
-  if (index < 0 || index >= lines.length) {
-    return null;
-  }
-  return lines[index];
-}
-
 function collectCoreMemoryTemplateFiles(snapshotDir, scope) {
   const roots = scope === "all" ? ["context", "work"] : [scope];
-  const files = [];
+  const files: any[] = [];
   for (const root of roots) {
     const rootDir = path.join(snapshotDir, root);
     if (!fs.existsSync(rootDir)) {
@@ -1167,7 +1091,7 @@ function cleanEmptyDirectories({ cwd, dryRun }) {
     return { checkedRootMissing: true, removed: [] };
   }
 
-  const removed = [];
+  const removed: any[] = [];
   removeEmptyDirectoriesRecursive({ cwd, currentDir: rootDir, removed, dryRun });
   removed.sort();
   return { checkedRootMissing: false, removed };
@@ -1316,7 +1240,7 @@ function inferBaseVersion(cwd, moduleId, version) {
 }
 
 function discoverInstalledModules(cwd) {
-  const out = new Map();
+  const out = new Map<string, any>();
   const coreManifestPath = path.join(cwd, ".agent-pack", "core", "manifest.json");
   if (fs.existsSync(coreManifestPath)) {
     const core = readJson(coreManifestPath);
@@ -1354,7 +1278,7 @@ function formatTimestamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
 }
 
-function promptLine(prompt) {
+function promptLine(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     rl.question(prompt, (answer) => {
