@@ -260,7 +260,8 @@ Lucide with a 3px stroke and square caps. Pixel icons are reserved for items.
 ### Drawing sprites
 
 - Agents are 16 by 16. Items are 8 by 8. Both are stored as text grids, one letter per
-  pixel, in `apps/web/src/sprites.tsx`.
+  pixel, in `packages/cast/src/cast.json`. The web and Mac apps both draw from it, so a new
+  sprite is drawn once. The colours are there too; a test keeps `styles.css` in step.
 - Draw the left half and mirror it. Outline the whole silhouette in 1px of ink.
 - Use ink, paper, a body costume and one accent. No shading and no in-between colours.
 - Make the head carry the job: a hard hat builds, a big lens reviews, goggles research. It
@@ -269,6 +270,18 @@ Lucide with a 3px stroke and square caps. Pixel icons are reserved for items.
   on SVG and `image-rendering: pixelated` on images.
 - Agents people create get one of the spare heads and a set of costumes, picked from the
   agent's id so it stays the same everywhere. Add a spare head to `SPARE` to widen the cast.
+
+### On the Mac
+
+The Mac app (`apps/mac`) is native in how it behaves and comic in how it looks. macOS keeps the
+window buttons, menus, shortcuts and link handling. Everything inside the window is drawn by these
+rules, so no system glass, sidebars, rounded controls or blue focus glow.
+
+- The menu bar icon is one sprite's outline in a single colour, which the system tints.
+- The strip under it is the roster's cast in joined panels, up to five to a row. A caption is
+  yellow while that agent has unpublished changes and ink when it's chosen.
+- The character there is 144px with 66px slots. It has the same parts as the window, smaller.
+- A window opens with nothing focused, so a stray key can't rewrite an agent.
 
 ### Motion
 

@@ -1,0 +1,16 @@
+{
+  "name": "@agent-pack/cast",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The cast every app draws: sprites, colours and the rule that picks an agent's character.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  }
+}

@@ -415,6 +415,13 @@ Open http://127.0.0.1:8790 and sign in with the key to browse rosters and
 change loadouts. For web development with hot reload, run `npm run dev:web` as
 well and open http://127.0.0.1:5180 (it proxies `/api` to the server).
 
+On a Mac, there's also a native app: the character screen in a window, and a strip in
+the menu bar for changing a loadout quickly. It needs Xcode and shares its login with the CLI.
+
+```bash
+apps/mac/scripts/build-app.sh --install   # builds, copies to /Applications and opens it
+```
+
 Write a roster into a repo for the harnesses you use:
 
 ```bash
@@ -454,11 +461,13 @@ Monorepo packages:
 - `packages/cli` -> npm package `@agent-pack/cli`
 - `packages/packs` -> npm package `@agent-pack/packs`
 - `packages/schema` -> record schemas (zod), shared by every surface
+- `packages/cast` -> sprites, colours and the rule that picks an agent's character, shared by the web and Mac apps
 - `packages/files` -> folder format (AGENT.md, SKILL.md, YAML) and core pack importer, no database
 - `packages/render` -> renders a roster for Claude Code, Codex and Copilot; `apply` with drift handling
 - `packages/store` -> Prisma/Postgres store: drafts, versions, roster resolution, API keys
 - `apps/server` -> Hono roster API, admin script, serves the web app
 - `apps/web` -> React web app: rosters, agent sheets with loadout editing, library, models
+- `apps/mac` -> SwiftUI Mac app: character screen and menu bar strip
 
 ## Status
 

@@ -1,0 +1,22 @@
+{
+  "planner": {"head":"planner","body":"orange","accent":"paper","stage":"violet"},
+  "builder": {"head":"builder","body":"teal","accent":"yellow","stage":"orange"},
+  "reviewer": {"head":"reviewer","body":"lime","accent":"paper","stage":"teal"},
+  "researcher": {"head":"researcher","body":"violet","accent":"orange","stage":"lime"},
+  "scribe": {"head":"scribe","body":"paper","accent":"orange","stage":"violet"},
+  "orchestrator": {"head":"orchestrator","body":"orange","accent":"violet","stage":"teal"},
+  "a": {"head":"antenna","body":"violet","stage":"teal","accent":"lime"},
+  "tester": {"head":"cat","body":"lime","stage":"teal","accent":"orange"},
+  "release-manager": {"head":"beanie","body":"orange","stage":"violet","accent":"teal"},
+  "docs-writer": {"head":"cat","body":"teal","stage":"violet","accent":"lime"},
+  "security": {"head":"mohawk","body":"orange","stage":"lime","accent":"violet"},
+  "data-analyst": {"head":"mohawk","body":"teal","stage":"orange","accent":"violet"},
+  "designer": {"head":"beanie","body":"teal","stage":"orange","accent":"violet"},
+  "triage": {"head":"cat","body":"lime","stage":"teal","accent":"orange"},
+  "agent-1": {"head":"cat","body":"violet","stage":"lime","accent":"orange"},
+  "agent-2": {"head":"cat","body":"orange","stage":"lime","accent":"violet"},
+  "agent-3": {"head":"beanie","body":"lime","stage":"violet","accent":"teal"},
+  "qa": {"head":"beanie","body":"teal","stage":"orange","accent":"violet"},
+  "support-bot": {"head":"mohawk","body":"violet","stage":"lime","accent":"orange"},
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {"head":"antenna","body":"lime","stage":"orange","accent":"violet"}
+}
