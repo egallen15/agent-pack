@@ -163,8 +163,8 @@ drop it with a warning, never silently.
   generic `Record` + `RecordVersion` table pair for every kind, `ApiKey`),
   folder export/import, core pack importer, and the roster CLI commands
   (`agent-pack help roster`). The CLI talks to Postgres directly through
-  `AGENT_PACK_DATABASE_URL` until the API exists. The Railway project is not
-  created yet.
+  `AGENT_PACK_DATABASE_URL` until the API exists. Railway hosting came later;
+  see Hosting below.
 
 - **Phase 2 done:** `apps/server` (Hono API with read/write API keys, admin
   script for keys and the core pack), `packages/files` (folder format and
@@ -202,7 +202,8 @@ drop it with a warning, never silently.
 - **Phase 4, agent-pack side, done:** the manifest schema, `buildManifest` in
   `packages/render`, `GET /api/rosters/:id/manifest` with an ETag,
   `GET /api/manifest.schema.json`, and `agent-pack manifest <roster>` (also
-  offline with `--from`). The hum side is next, in the hum repo.
+  offline with `--from`). The hum side landed on
+  2026-12-28 (walrus-digital-co/hum#7, `docs/agents.md` there).
 
 - **Phase 5, done:** `apps/mac`, a Swift package that `scripts/build-app.sh`
   wraps into an app. It covers what the web app does: rosters, agents, the
@@ -235,6 +236,18 @@ it should skip records that were edited since they were imported. Codex's
 `env_vars` key and the Copilot `.agent.md` fields follow current docs but were
 not checked against a running Codex or Copilot.
 
+## Hosting
+
+The root `Dockerfile` builds one service: the API plus the web app. On start it
+applies pending migrations, then serves. It runs on Railway next to its own
+Postgres, for https://agent-pack.com.
+
+- Variables: `DATABASE_URL` (a reference to the Postgres service). Railway sets
+  `PORT`; the image sets `HOST`.
+- Health check: `GET /api/health`, which also checks the database.
+- API keys are created with the admin script (`apps/server/src/admin.ts`)
+  against the production `DATABASE_URL`.
+
 ## Build phases
 
 0. **Restore source.** `packages/cli` ships only `dist/index.js`. Move it to
@@ -256,6 +269,8 @@ not checked against a running Codex or Copilot.
 - 2026-12-18: the database is the source of truth; git is an export format.
 - 2026-12-18: agent-pack is its own service; hum is a consumer.
 - 2026-12-18: hosted Postgres on Railway from day one, with Prisma.
+- 2026-12-29: the web app itself lives at agent-pack.com; a public landing page can
+  come later.
 - 2026-12-29: the Mac app is native SwiftUI, drawn in the DESIGN.md comic style.
 
 ## Open questions
