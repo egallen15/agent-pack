@@ -8,7 +8,8 @@ root=../..
 
 fonts="@fontsource/dela-gothic-one/files/dela-gothic-one-latin-400-normal.woff2
 @fontsource-variable/shantell-sans/files/shantell-sans-latin-wght-normal.woff2
-@fontsource/departure-mono/files/departure-mono-latin-400-normal.woff2"
+@fontsource/departure-mono/files/departure-mono-latin-400-normal.woff2
+@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2"
 for font in $fonts; do
   [ -f "$root/node_modules/$font" ] || { echo "Missing $font. Run npm install at the repo root first." >&2; exit 1; }
 done

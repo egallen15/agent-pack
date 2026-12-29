@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Everything both the window and the menu show, and every change they make.
+/// Everything the window and the menu show, and every change they make.
 @MainActor
 @Observable
 public final class RosterStore {
@@ -9,33 +9,74 @@ public final class RosterStore {
 
     public private(set) var phase = Phase.signedOut
     public private(set) var me: Client.Me?
-    public private(set) var rosters: [Record<Roster>] = []
-    public private(set) var agents: [Record<Agent>] = []
-    public private(set) var skills: [Summary] = []
-    public private(set) var docs: [Summary] = []
-    public private(set) var tools: [Record<Tool>] = []
-    public private(set) var models: [Record<Model>] = []
-    /// Skills an agent has been shown with, for their descriptions.
-    public private(set) var skillDetails: [String: Skill] = [:]
+    /// Every record, archived ones too.
+    private var all: [Kind: [Record<AnyContents>]] = [:]
     /// What each roster runs right now: member id to the version it pinned when it was published.
     public private(set) var running: [String: [String: Int]] = [:]
-    public private(set) var publishedOn: [String: Date] = [:]
+    /// History and published contents of records someone has opened.
+    public private(set) var versions: [Key: [Version]] = [:]
+    public private(set) var published: [Key: JSONValue] = [:]
     public var error: String?
+    /// Something worth saying once, such as a publish that changed nothing.
+    public var notice: String?
 
+    /// Who and which team the menu strip shows.
     public var agentId: String?
     public var rosterId: String?
 
     @ObservationIgnored public private(set) var client: Client?
-    /// Edits go out one at a time, in order. While any are waiting, the server's copy is behind what's on screen.
+    /// Changes go out one at a time, in order. While any are waiting, the server's copy is behind what's on screen.
     @ObservationIgnored private var queue: Task<Void, Never>?
-    @ObservationIgnored private var waiting: [String: Int] = [:]
+    @ObservationIgnored private var waiting: [Key: Int] = [:]
     @ObservationIgnored private var generation = 0
 
     public init() {}
 
     public var canWrite: Bool { me?.canWrite ?? false }
-    public var agent: Record<Agent>? { agents.first { $0.id == agentId } }
-    public var roster: Record<Roster>? { rosters.first { $0.id == rosterId } }
+
+    // MARK: Reading
+
+    public func list<D: Draft>(_: D.Type = D.self, archived: Bool = false) -> [Record<D>] {
+        (all[D.kind] ?? []).filter { $0.archived == archived }.map(Record.init)
+    }
+    /// Archived records are found too, so whatever still points at one can name it.
+    public func find<D: Draft>(_ id: String?, _: D.Type = D.self) -> Record<D>? {
+        (all[D.kind] ?? []).first { $0.id == id }.map(Record.init)
+    }
+    public func has(_ key: Key) -> Bool { all[key.kind]?.contains { $0.id == key.id } ?? false }
+    public func count(_ kind: Kind) -> Int { (all[kind] ?? []).count { !$0.archived } }
+    public func name(_ key: Key) -> String { all[key.kind]?.first { $0.id == key.id }?.draft.name ?? key.id }
+
+    public var rosters: [Record<Roster>] { list() }
+    public var agents: [Record<Agent>] { list() }
+    public var roster: Record<Roster>? { find(rosterId) }
+    public var agent: Record<Agent>? { find(agentId) }
+    public func model(_ ref: String) -> Model? { list(Model.self).first { $0.draft.ref == ref }?.draft }
+
+    /// Drafts that point at this record.
+    public func users(of key: Key) -> [Key] {
+        switch key.kind {
+        case .agents: rosters.filter { $0.draft.members.contains { $0.id == key.id } }.map(\.key)
+        case .skills, .context, .tools: agents.filter { $0.draft.carried(Slot(rawValue: key.kind.rawValue)!).contains { $0.id == key.id } }.map(\.key)
+        case .models:
+            agents.filter { agent in find(key.id, Model.self).map { agent.draft.models.contains($0.draft.ref) } ?? false }.map(\.key)
+        case .rosters: []
+        }
+    }
+
+    public struct Stale: Equatable, Identifiable, Sendable {
+        public let id, name: String
+        public let running, latest: Int
+    }
+
+    /// Members the published roster still runs an older version of.
+    public func stale(in rosterId: String) -> [Stale] {
+        let pins = running[rosterId] ?? [:]
+        return agents.compactMap { agent in
+            guard let pin = pins[agent.id], let latest = agent.latestVersion, latest > pin else { return nil }
+            return Stale(id: agent.id, name: agent.draft.name, running: pin, latest: latest)
+        }
+    }
 
     // MARK: Connecting
 
@@ -62,9 +103,8 @@ public final class RosterStore {
     private func reset() {
         generation += 1
         client = nil; me = nil; phase = .signedOut
-        rosters = []; agents = []; skills = []; docs = []; tools = []; models = []
-        skillDetails = [:]; running = [:]; publishedOn = [:]; waiting = [:]
-        agentId = nil; rosterId = nil; error = nil
+        all = [:]; running = [:]; versions = [:]; published = [:]; waiting = [:]
+        agentId = nil; rosterId = nil; error = nil; notice = nil
     }
 
     private func connect(_ connection: Connection) async {
@@ -80,26 +120,27 @@ public final class RosterStore {
         let generation = generation
         do {
             async let me = client.me()
-            async let rosters: [Record<Roster>] = client.all(.rosters)
-            async let agents: [Record<Agent>] = client.all(.agents)
-            async let tools: [Record<Tool>] = client.all(.tools)
-            async let models: [Record<Model>] = client.all(.models)
-            async let skills = client.list(.skills)
-            async let docs = client.list(.context)
-            let fresh = try await (me, rosters, agents, tools, models, skills, docs)
+            let fresh = try await withThrowingTaskGroup(of: (Kind, [Record<AnyContents>]).self) { group in
+                for kind in Kind.allCases { group.addTask { (kind, try await client.all(kind)) } }
+                var found: [Kind: [Record<AnyContents>]] = [:]
+                for try await (kind, records) in group { found[kind] = records }
+                return found
+            }
+            let who = try await me
             guard generation == self.generation else { return }
-            self.me = fresh.0
-            self.rosters = fresh.1
-            // An agent with edits on their way keeps what's on screen; the save brings its copy up to date.
-            self.agents = fresh.2.map { new in waiting[new.id] == nil ? new : self.agents.first { $0.id == new.id } ?? new }
-            (self.tools, self.models, self.skills, self.docs) = (fresh.3, fresh.4, fresh.5, fresh.6)
-            skillDetails = [:]
-            if roster == nil { rosterId = self.rosters.first?.id }
-            if agent == nil { agentId = roster?.draft.members.first?.id ?? self.agents.first?.id }
+            self.me = who
+            for (kind, records) in fresh {
+                // A record with edits on their way keeps what's on screen; the save brings its copy up to date.
+                let merged = records.map { new in waiting[Key(kind, new.id)] == nil ? new : all[kind]?.first { $0.id == new.id } ?? new }
+                // Open pages reload their history when a version appears.
+                for new in merged where all[kind]?.first(where: { $0.id == new.id })?.latestVersion != new.latestVersion { versions[Key(kind, new.id)] = nil }
+                if all[kind] != merged { all[kind] = merged }
+            }
+            if roster == nil { rosterId = rosters.first?.id }
+            if agent == nil { agentId = roster?.draft.members.first?.id ?? agents.first?.id }
             error = nil
             phase = .ready
-            for roster in self.rosters where roster.latestVersion != nil { await loadRunning(roster.id) }
-            await loadDetails()
+            for roster in rosters where roster.latestVersion != nil { await loadRunning(roster.id) }
         } catch {
             guard generation == self.generation else { return }
             fail(error)
@@ -107,114 +148,103 @@ public final class RosterStore {
     }
 
     private func loadRunning(_ id: String) async {
-        guard let published: Published<Roster> = try? await client?.latest(.rosters, id) else { return }
-        running[id] = published.data.members.reduce(into: [:]) { $0[$1.id] = $1.version }
+        guard let data = try? await client?.latest(Key(.rosters, id)) else { return }
+        running[id] = Roster(json: data).members.reduce(into: [:]) { $0[$1.id] = $1.version }
     }
 
-    /// The date and skill descriptions for the agent on screen, which the lists don't carry. Missing ones just don't show.
-    public func loadDetails() async {
-        guard let client, let agent else { return }
-        if agent.latestVersion != nil, publishedOn[agent.id] == nil {
-            let published: Published<Agent>? = try? await client.latest(.agents, agent.id)
-            publishedOn[agent.id] = published?.date
-        }
-        for skill in agent.draft.carried(.skills) where skillDetails[skill.id] == nil {
-            let record: Record<Skill>? = try? await client.get(.skills, skill.id)
-            skillDetails[skill.id] = record?.draft
-        }
+    /// History and the published contents, for a record someone opened. Without them those parts just don't show.
+    public func loadVersions(_ key: Key) async {
+        guard let client, let record = all[key.kind]?.first(where: { $0.id == key.id }), record.latestVersion != nil else { return }
+        guard versions[key]?.first?.version != record.latestVersion else { return }
+        async let list = client.versions(key)
+        async let data = client.latest(key)
+        guard let found = try? await (list, data) else { return }
+        (versions[key], published[key]) = found
     }
 
     // MARK: Changing
 
     /// Shows the change at once, then makes it to the server's latest copy, so an edit made elsewhere to another
     /// field isn't undone. `change` runs more than once.
-    public func edit(_ id: String, _ change: @escaping @MainActor (inout Agent) -> Void) {
-        guard canWrite, let client, let i = agents.firstIndex(where: { $0.id == id }) else { return }
-        let before = agents[i].draft
-        change(&agents[i].draft)
-        guard agents[i].draft != before else { return }
-        agents[i].dirty = true
-        waiting[id, default: 0] += 1
+    public func edit<D: Draft>(_ record: Record<D>, _ change: @escaping @MainActor (inout D) -> Void) { edit(record.id, change) }
+
+    public func edit<D: Draft>(_ id: String, _ change: @escaping @MainActor (inout D) -> Void) {
+        let key = Key(D.kind, id)
+        guard canWrite, let client, var shown: Record<D> = find(id) else { return }
+        let before = shown.draft
+        change(&shown.draft)
+        guard shown.draft != before else { return }
+        shown.dirty = true
+        replace(key, Record(shown))
+        waiting[key, default: 0] += 1
         enqueue { store in
             do {
-                var record: Record<Agent> = try await client.get(.agents, id)
+                var record: Record<D> = try await client.get(key)
                 change(&record.draft)
-                record = try await client.save(.agents, id, record.draft)
-                store.settle(id, record)
+                store.settle(key, Record(try await client.save(key, record.draft)))
             } catch {
-                store.settle(id, try? await client.get(.agents, id))
+                store.settle(key, try? await client.get(key))
                 store.fail(error)
             }
-            await store.loadDetails()
         }
     }
 
-    private func settle(_ id: String, _ record: Record<Agent>?) {
-        let left = (waiting[id] ?? 1) - 1
-        waiting[id] = left > 0 ? left : nil
-        if left <= 0, let record { replace(record) }
+    private func settle(_ key: Key, _ record: Record<AnyContents>?) {
+        let left = (waiting[key] ?? 1) - 1
+        waiting[key] = left > 0 ? left : nil
+        if left <= 0, let record { replace(key, record) }
     }
 
-    private func replace(_ record: Record<Agent>) {
-        if let i = agents.firstIndex(where: { $0.id == record.id }) { agents[i] = record }
+    private func replace(_ key: Key, _ record: Record<AnyContents>) {
+        if let i = all[key.kind]?.firstIndex(where: { $0.id == key.id }) { all[key.kind]?[i] = record }
+    }
+
+    /// Starts a draft. Throws what to tell the person.
+    public func create(_ key: Key) async throws {
+        guard canWrite, let client else { return }
+        guard Kind.isId(key.id) else { throw ApiError(status: 0, message: "Use lowercase letters, numbers and dashes, up to 64.") }
+        do {
+            let taken: Record<AnyContents> = try await client.get(key)
+            throw ApiError(status: 0, message: "There's already \(taken.archived ? "an archived" : "a") \(key.kind.noun) called \(key.id).")
+        } catch let error as ApiError where error.status == 404 {}
+        let record = try await client.save(key, AnyContents(json: key.kind.blank(key.id)))
+        all[key.kind] = ((all[key.kind] ?? []).filter { $0.id != key.id } + [record]).sorted { $0.id < $1.id }
     }
 
     /// Publishes after any edits still on their way.
-    public func publishAgent(_ id: String, note: String? = nil) async {
+    public func publish(_ key: Key, note: String? = nil) async {
         guard canWrite, let client else { return }
         error = nil
         await enqueue { store in
             // An edit that didn't save would be missing from the version, so stop and leave its error up.
             guard store.error == nil else { return }
             do {
-                _ = try await client.publish(.agents, id, note: note)
-                store.publishedOn[id] = nil
-                store.replace(try await client.get(.agents, id))
-            } catch {
-                store.fail(error)
-            }
-            await store.loadDetails()
-        }.value
-    }
-
-    /// Republishing a roster is what makes it run its agents' newest versions.
-    public func publishRoster(_ id: String) async {
-        guard canWrite, let client else { return }
-        let note = "Picks up " + stale(in: id).map { "\($0.id) v\($0.latest)" }.joined(separator: ", ")
-        error = nil
-        await enqueue { store in
-            do {
-                _ = try await client.publish(.rosters, id, note: note)
-                let record: Record<Roster> = try await client.get(.rosters, id)
-                if let i = store.rosters.firstIndex(where: { $0.id == id }) { store.rosters[i] = record }
-                await store.loadRunning(id)
+                let result = try await client.publish(key, note: note)
+                if !result.created { store.notice = "Nothing has changed since v\(result.version)." }
+                store.replace(key, try await client.get(key))
+                await store.loadVersions(key)
+                if key.kind == .rosters { await store.loadRunning(key.id) }
             } catch { store.fail(error) }
         }.value
     }
 
-    public struct Stale: Equatable, Identifiable, Sendable {
-        public let id, name: String
-        public let running, latest: Int
+    /// Republishing a roster is what makes it run its agents' newest versions.
+    public func publishStale(_ rosterId: String) async {
+        await publish(Key(.rosters, rosterId), note: "Picks up " + stale(in: rosterId).map { "\($0.id) v\($0.latest)" }.joined(separator: ", "))
     }
 
-    /// Members the published roster still runs an older version of.
-    public func stale(in rosterId: String) -> [Stale] {
-        let pins = running[rosterId] ?? [:]
-        return agents.compactMap { agent in
-            guard let pin = pins[agent.id], let latest = agent.latestVersion, latest > pin else { return nil }
-            return Stale(id: agent.id, name: agent.draft.name, running: pin, latest: latest)
-        }
-    }
-
-    public func model(_ ref: String) -> Model? { models.first { $0.draft.ref == ref }?.draft }
-    public func tool(_ id: String) -> Tool? { tools.first { $0.id == id }?.draft }
-    public func name(_ slot: Slot, _ id: String) -> String {
-        let name = switch slot {
-        case .skills: skills.first { $0.id == id }?.name
-        case .context: docs.first { $0.id == id }?.name
-        case .tools: tool(id)?.name
-        }
-        return name ?? id
+    public func setArchived(_ key: Key, _ archived: Bool) async {
+        guard canWrite, let client else { return }
+        error = nil
+        await enqueue { store in
+            do {
+                try await client.setArchived(key, archived)
+                store.replace(key, try await client.get(key))
+                store.notice = "\(archived ? "Archived" : "Restored") \(store.name(key))."
+                if store.roster?.archived != false { store.rosterId = store.rosters.first?.id }
+                if store.agent?.archived != false { store.agentId = store.agents.first?.id }
+            } catch { store.fail(error) }
+        }.value
     }
 
     @discardableResult

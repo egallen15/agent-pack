@@ -6,6 +6,7 @@ let titleBar: CGFloat = 32
 
 struct WindowView: View {
     let store: RosterStore
+    let nav: Navigator
 
     var body: some View {
         Group {
@@ -14,9 +15,10 @@ struct WindowView: View {
             case .loading: Loading(store: store)
             case .ready:
                 HStack(spacing: 0) {
-                    Sidebar(store: store)
-                    if let agent = store.agent { AgentPage(store: store, agent: agent).id(agent.id) } else { NoAgents(store: store) }
+                    Sidebar(store: store, nav: nav)
+                    page.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).id(nav.place)
                 }
+                .overlay(alignment: .bottomTrailing) { Notice(store: store) }
             }
         }
         .foregroundStyle(Ink.ink)
@@ -25,6 +27,41 @@ struct WindowView: View {
         .background(Ink.stock)
         .ignoresSafeArea()
         .environment(\.colorScheme, .light)
+        .environment(\.canWrite, store.canWrite)
+        .environment(\.open, Opener(from: "window") { nav.open($0) })
+        .onChange(of: store.phase, initial: true) { _, phase in
+            switch phase {
+            case .ready: nav.start()
+            case .signedOut: nav.reset()
+            case .loading: break
+            }
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        switch nav.place {
+        case nil: Color.clear
+        case let .list(kind): ListPage(store: store, nav: nav, kind: kind)
+        case let .record(key):
+            switch key.kind {
+            case .agents: if let agent = store.find(key.id, Agent.self) { AgentPage(store: store, agent: agent) } else { gone(key) }
+            case .rosters: if let roster = store.find(key.id, Roster.self) { RosterPage(store: store, roster: roster) } else { gone(key) }
+            case .skills: if let skill = store.find(key.id, Skill.self) { SkillPage(store: store, skill: skill) } else { gone(key) }
+            case .context: if let doc = store.find(key.id, Doc.self) { DocPage(store: store, doc: doc) } else { gone(key) }
+            case .tools: if let tool = store.find(key.id, Tool.self) { ToolPage(store: store, tool: tool) } else { gone(key) }
+            case .models: if let model = store.find(key.id, Model.self) { ModelPage(store: store, model: model) } else { gone(key) }
+            }
+        }
+    }
+
+    private func gone(_ key: Key) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("There's no \(key.kind.noun) called \(key.id)").font(.title(24))
+            Button("See all \(key.kind.title.lowercased())") { nav.go(.list(key.kind)) }.buttonStyle(ComicButton())
+        }
+        .padding(36)
+        .padding(.top, titleBar)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -47,26 +84,11 @@ private struct Loading: View {
     }
 }
 
-private struct NoAgents: View {
-    let store: RosterStore
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("No agents yet").font(.title(24))
-            Text("Create one in the web app, or import the core team, then reload.").font(.letter())
-            HStack(spacing: 12) {
-                if let url = webPage(store, "agents") { Link("Open the web app", destination: url).buttonStyle(ComicButton(primary: true)) }
-                Button("Reload") { Task { await store.reload() } }.buttonStyle(ComicButton())
-            }
-        }
-        .padding(36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 // MARK: Sidebar
 
 private struct Sidebar: View {
     let store: RosterStore
+    let nav: Navigator
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -75,19 +97,29 @@ private struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 24) {
                     ForEach(store.rosters) { roster in
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(roster.draft.name).font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
-                            ForEach(roster.draft.members) { row($0.id, in: roster.id) }
+                            NavRow(name: roster.draft.name, status: roster.status, on: nav.place == .record(roster.key)) { nav.open(roster.key) }
+                            ForEach(roster.draft.members) { member in
+                                if let agent = store.find(member.id, Agent.self), !agent.archived { cast(agent, first: isFirst(agent.id, roster.id)) }
+                            }
                         }
                     }
                     let others = loose
                     if !others.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(store.rosters.isEmpty ? "Agents" : "Not in a roster").font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
-                            ForEach(others) { row($0.id, in: nil) }
+                            Text(store.rosters.isEmpty ? "Your agents" : "Not in a roster").font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
+                            ForEach(others) { cast($0, first: true) }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Browse all").font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
+                        ForEach(Kind.allCases, id: \.self) { kind in
+                            NavRow(name: kind.title, count: store.count(kind), on: nav.place == .list(kind)) { nav.go(.list(kind)) }
                         }
                     }
                 }
+                .padding(.bottom, 18)
             }
+            Rule()
             VStack(alignment: .leading, spacing: 6) {
                 if let me = store.me { Text(me.canWrite ? "Signed in as \(me.name)" : "Signed in as \(me.name), read only").font(.letter(14)) }
                 Button("Sign out") { Typing.shared.commitAll(); Task { await store.finishSaving(); store.signOut() } }.buttonStyle(TextLink()).help("Also signs out the agent-pack command on this Mac")
@@ -104,16 +136,42 @@ private struct Sidebar: View {
         return store.agents.filter { !members.contains($0.id) }
     }
 
-    @ViewBuilder private func row(_ id: String, in roster: String?) -> some View {
-        if let agent = store.agents.first(where: { $0.id == id }) {
-            let on = store.agentId == id && (roster == nil || store.rosterId == roster)
-            CastRow(agent: agent, on: on) {
-                Typing.shared.commitAll()
-                store.agentId = id
-                if let roster { store.rosterId = roster }
-                Task { await store.loadDetails() }
+    /// An agent in two rosters is listed twice; only one row is marked, so it's clear there's one page.
+    private func isFirst(_ id: String, _ roster: String) -> Bool { store.rosters.first { $0.draft.members.contains { $0.id == id } }?.id == roster }
+
+    private func cast(_ agent: Record<Agent>, first: Bool) -> some View {
+        CastRow(agent: agent, on: first && nav.place == .record(agent.key)) { nav.open(agent.key) }
+    }
+}
+
+/// A line of the sidebar that opens a page.
+private struct NavRow: View {
+    let name: String
+    var status = Status.published
+    var count: Int?
+    let on: Bool
+    let open: () -> Void
+    @State private var pointed = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                Text(name).font(.letter(16, 700)).lineLimit(1)
+                Spacer(minLength: 0)
+                if let count { Text("\(count)").font(.pixel) }
+                if status != .published { StatusSquare(status: status) }
             }
+            .foregroundStyle(on ? Ink.paper : Ink.ink)
+            .padding(.leading, 18)
+            .padding(.trailing, 15)
+            .frame(height: 36)
+            .background(on ? Ink.ink : pointed ? Ink.stock : Ink.paper)
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .onHover { pointed = $0 }
+        .accessibilityLabel(status == .published ? name : "\(name), \(status.label)")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -126,10 +184,7 @@ private struct CastRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Sprite(id: agent.id, scale: 3)
-                    .padding(.top, 6)
-                    .padding(.horizontal, 3)
-                    .background(Ink.color(Cast.shared.look(of: agent.id).stage))
+                Portrait(id: agent.id)
                 Text(agent.draft.name).font(.letter(16, 600)).lineLimit(1)
                 Spacer(minLength: 0)
                 if agent.status != .published { StatusSquare(status: agent.status) }
@@ -156,128 +211,6 @@ private struct StatusSquare: View {
             .frame(width: 18, height: 18)
             .inked()
             .help(status.label)
-    }
-}
-
-// MARK: Agent
-
-private struct AgentPage: View {
-    let store: RosterStore
-    let agent: Record<Agent>
-    @State private var equipping: Equipping?
-    @State private var width: CGFloat = 0
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Yellow or mint right up to the top of the window.
-            (store.canWrite && agent.status != .published ? Ink.yellow : Ink.stock).frame(height: titleBar - 12)
-            PublishBar(store: store, agent: agent)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let error = store.error { ErrorBox(message: error) { store.error = nil } }
-                    masthead.padding(.bottom, 12)
-                    if let roster = store.roster { RosterNotice(store: store, agent: agent, roster: roster) }
-                    CharacterView(store: store, agent: agent, width: width) { equipping = $0 }
-                    panel("Skills", "What it knows how to do.") { CarriedList(store: store, agent: agent, slot: .skills) { equipping = $0 } }
-                    let side = width >= 860 ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
-                    side {
-                        panel("Models", "Tried in order, cheapest first. The next one takes over when a task needs more.") {
-                            ModelLadder(store: store, agent: agent) { equipping = $0 }
-                            effort.padding(.top, 12)
-                        }
-                        panel("Context", "Docs it reads before working.") { CarriedList(store: store, agent: agent, slot: .context) { equipping = $0 } }
-                    }
-                    if let url = webPage(store, "agents", agent.id) {
-                        HStack(spacing: 12) {
-                            Text("Scope, handoffs, instructions and history are in the web app for now.").font(.letter())
-                            Link("Open \(agent.draft.name)", destination: url).buttonStyle(ComicButton(small: true))
-                        }
-                        .padding(.top, 12)
-                    }
-                }
-                .frame(maxWidth: 1180, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-                .padding(.horizontal, 36)
-                .padding(.top, 24)
-                .padding(.bottom, 60)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .overlay(alignment: .top) {
-            if let equipping {
-                EquipChooser(store: store, agent: agent, equipping: equipping) { self.equipping = nil }
-                    .frame(maxWidth: 624)
-                    .padding(.top, 96)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .background { Color.clear.contentShape(.rect).onTapGesture { self.equipping = nil } }
-            }
-        }
-    }
-
-    private var masthead: some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(spacing: 0) {
-                Text(agent.latestVersion.map { "v\($0)" } ?? "new").font(.pixelBig)
-                if let date = store.publishedOn[agent.id] { Text(date, format: .dateTime.day().month()).font(.letter(14)) }
-            }
-            .padding(.horizontal, 12)
-            .frame(minWidth: 93, minHeight: 84)
-            .box()
-            VStack(alignment: .leading, spacing: 6) {
-                InlineField(label: "Agent name", value: agent.draft.name, font: .title(48), required: true) { text in store.edit(agent.id) { $0.name = text } }
-                    .disabled(!store.canWrite)
-                HStack(spacing: 18) {
-                    Text(agent.id).font(.pixel).textSelection(.enabled)
-                    StatusMark(status: agent.status)
-                }
-            }
-        }
-    }
-
-    private var effort: some View {
-        HStack(spacing: 6) {
-            Text("Effort").font(.letter(16, 600)).padding(.trailing, 6)
-            Choices(options: [nil] + Agent.efforts.map(Optional.some), chosen: agent.draft.effort) { value in store.edit(agent.id) { $0.effort = value } }
-                .disabled(!store.canWrite)
-        }
-    }
-
-    private func panel(_ title: String, _ hint: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.title(18))
-            Text(hint).font(.letter(14)).fixedSize(horizontal: false, vertical: true).padding(.top, 3).padding(.bottom, 12)
-            content()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .box()
-    }
-}
-
-/// A row of joined squares with one filled in.
-private struct Choices: View {
-    let options: [String?]
-    let chosen: String?
-    let choose: (String?) -> Void
-
-    var body: some View {
-        HStack(spacing: -Ink.px) {
-            ForEach(options, id: \.self) { option in
-                Button { choose(option) } label: {
-                    Text(option?.capitalized ?? "Default")
-                        .font(.letter(14, 700))
-                        .fixedSize()
-                        .foregroundStyle(option == chosen ? Ink.paper : Ink.ink)
-                        .padding(.horizontal, 9)
-                        .frame(height: 33)
-                        .background(option == chosen ? Ink.ink : Ink.paper)
-                        .inked()
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(option == chosen ? .isSelected : [])
-            }
-        }
     }
 }
 

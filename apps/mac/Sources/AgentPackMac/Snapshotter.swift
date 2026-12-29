@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// `agent-pack.app/Contents/MacOS/AgentPackMac --snapshot page.png` draws the window to a file with live data and exits.
-/// `--menu` draws the menu strip, `--agent <id>` picks who's on it and `--width <n>` sets the window's width.
+/// `--page agents/planner` or `--page skills` picks the page, and `--width <n>` and `--height <n>` size the window.
+/// `--menu` draws the menu strip, and `--agent <id>` picks who's on it.
 /// For checking the design from a script; it changes nothing.
 @MainActor
 enum Snapshotter {
@@ -12,15 +13,16 @@ enum Snapshotter {
         return all.firstIndex(of: flag).flatMap { all.indices.contains($0 + 1) ? all[$0 + 1] : nil }
     }
 
-    static func run(_ store: RosterStore) -> Bool {
+    static func run(_ store: RosterStore, _ nav: Navigator) -> Bool {
         guard let path = value("--snapshot") else { return false }
         NSApp.setActivationPolicy(.accessory)
         Task {
             await store.start()
-            if let id = value("--agent") { store.agentId = id; await store.loadDetails() }
+            if let id = value("--agent") { store.agentId = id }
+            if let page = value("--page")?.split(separator: "/").map(String.init), let kind = page.first.flatMap(Kind.init) { nav.go(page.count > 1 ? .record(Key(kind, page[1])) : .list(kind)) }
             let isMenu = CommandLine.arguments.contains("--menu")
             let width = value("--width").flatMap(Double.init) ?? 1240
-            let root = isMenu ? AnyView(MenuView(store: store, openWindow: {})) : AnyView(WindowView(store: store).frame(width: width, height: 1400))
+            let root = isMenu ? AnyView(MenuView(store: store, openWindow: { _ in })) : AnyView(WindowView(store: store, nav: nav).frame(width: width, height: value("--height").flatMap(Double.init) ?? 1400))
             let view = NSHostingView(rootView: root)
             view.appearance = NSAppearance(named: .aqua)
             let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)

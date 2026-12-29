@@ -2,105 +2,184 @@ import Foundation
 
 /// The kinds of record, by their name in API paths.
 public enum Kind: String, Sendable, CaseIterable {
-    case skills, context, tools, models, agents, rosters
+    case rosters, agents, skills, context, tools, models
+
+    /// What one of them is called.
+    public var noun: String {
+        switch self {
+        case .rosters: "roster"
+        case .agents: "agent"
+        case .skills: "skill"
+        case .context: "doc"
+        case .tools: "tool"
+        case .models: "model"
+        }
+    }
+
+    public var title: String { rawValue.capitalized }
+
+    /// The least a new record can hold; the server fills in the rest.
+    func blank(_ id: String) -> JSONValue {
+        switch self {
+        case .skills, .context: .object(["name": .string(id), "body": .string("# \(id)\n")])
+        case .tools: .object(["name": .string(id), "kind": .string("mcp")])
+        case .models: .object(["name": .string(id), "ref": .string("provider:\(id)")])
+        case .agents, .rosters: .object(["name": .string(id)])
+        }
+    }
+
+    /// The server's rule for an id.
+    public static func isId(_ text: String) -> Bool { text.count <= 64 && text.wholeMatch(of: /[a-z0-9][a-z0-9-]*/) != nil }
 }
 
-/// A record's draft, read through typed accessors over the JSON it arrived as.
-public protocol Draft: Equatable, Sendable {
+/// Which record, across every kind.
+public struct Key: Hashable, Sendable {
+    public let kind: Kind
+    public let id: String
+    public init(_ kind: Kind, _ id: String) {
+        self.kind = kind
+        self.id = id
+    }
+}
+
+/// A record's contents, read through typed accessors over the JSON it arrived as.
+public protocol Contents: Equatable, Sendable {
     var json: JSONValue { get set }
     init(json: JSONValue)
 }
 
-public extension Draft {
+/// Contents of one known kind.
+public protocol Draft: Contents {
+    static var kind: Kind { get }
+}
+
+public extension Contents {
     var name: String {
-        get { json["name"]?.string ?? "" }
+        get { text("name") }
         set { json["name"] = .string(newValue) }
     }
-    var summary: String { json["description"]?.string ?? "" }
+    var summary: String {
+        get { text("description") }
+        set { json["description"] = .string(newValue) }
+    }
+
+    func text(_ key: String) -> String { json[key]?.string ?? "" }
+    /// An emptied optional field is left out, not stored blank.
+    mutating func set(_ key: String, optional text: String) { json[key] = text.isEmpty ? nil : .string(text) }
+}
+
+/// A list of words a person edits. Items are found by what they say, so an edit still lands after the list changed elsewhere.
+public struct Words: Equatable, Sendable {
+    public private(set) var items: [String]
+    public init(_ items: [String]) { self.items = items }
+    public mutating func add(_ item: String) { if !item.isEmpty, !items.contains(item) { items.append(item) } }
+    public mutating func remove(_ item: String) { if let i = items.firstIndex(of: item) { items.remove(at: i) } }
+    public mutating func replace(_ old: String, with new: String) {
+        guard let i = items.firstIndex(of: old) else { return }
+        if new.isEmpty || (new != old && items.contains(new)) { items.remove(at: i) } else { items[i] = new }
+    }
+}
+
+public extension Contents {
+    subscript(words key: String) -> Words {
+        get { Words(json[key]?.strings ?? []) }
+        set { json[key] = .array(newValue.items.map(JSONValue.string)) }
+    }
+}
+
+/// Contents of any kind, for code that treats them all alike.
+public struct AnyContents: Contents {
+    public var json: JSONValue
+    public init(json: JSONValue) { self.json = json }
 }
 
 /// A working copy, and how it compares with what's published.
-public struct Record<D: Draft>: Decodable, Equatable, Identifiable, Sendable {
+public struct Record<D: Contents>: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public var latestVersion: Int?
     public var dirty: Bool
+    public var archived: Bool
     public var draft: D
 
-    enum CodingKeys: CodingKey { case id, latestVersion, dirty, draft }
+    enum CodingKeys: CodingKey { case id, latestVersion, dirty, archived, draft }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         latestVersion = try c.decodeIfPresent(Int.self, forKey: .latestVersion)
         dirty = try c.decode(Bool.self, forKey: .dirty)
+        archived = try c.decode(Bool.self, forKey: .archived)
         draft = D(json: try c.decode(JSONValue.self, forKey: .draft))
     }
 
-    public var status: Status { latestVersion == nil ? .neverPublished : dirty ? .draft : .published }
+    init<Other: Contents>(_ other: Record<Other>) {
+        id = other.id
+        latestVersion = other.latestVersion
+        dirty = other.dirty
+        archived = other.archived
+        draft = D(json: other.draft.json)
+    }
+
+    public var status: Status { archived ? .archived : latestVersion == nil ? .neverPublished : dirty ? .draft : .published }
+    /// Has something to publish.
+    public var unpublished: Bool { status == .neverPublished || status == .draft }
     public var nextVersion: Int { (latestVersion ?? 0) + 1 }
 }
 
+public extension Record where D: Draft {
+    var key: Key { Key(D.kind, id) }
+}
+
 public enum Status: Sendable {
-    case neverPublished, draft, published
+    case neverPublished, draft, published, archived
 
     public var label: String {
         switch self {
         case .neverPublished: "Never published"
         case .draft: "Draft"
         case .published: "Published"
+        case .archived: "Archived"
         }
     }
 }
 
-/// One line of a list, without the draft.
-public struct Summary: Decodable, Equatable, Identifiable, Sendable {
-    public let id: String
-    public let name: String
-    public let latestVersion: Int?
+/// One line of a record's history.
+public struct Version: Decodable, Identifiable, Equatable, Sendable {
+    public let version: Int
+    public let note: String?
+    public let publishedBy: String?
+    public let createdAt: String
+    public var id: Int { version }
+    public var date: Date? { try? Date(createdAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 }
 
-public struct Published<D: Draft>: Decodable, Sendable {
-    public let version: Int
-    public let createdAt: String
-    public let data: D
-
-    enum CodingKeys: CodingKey { case version, createdAt, data }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = try c.decode(Int.self, forKey: .version)
-        createdAt = try c.decode(String.self, forKey: .createdAt)
-        data = D(json: try c.decode(JSONValue.self, forKey: .data))
-    }
-
-    public var date: Date? { try? Date(createdAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+struct Published: Decodable, Sendable {
+    let data: JSONValue
 }
 
 /// Something an agent carries. Equipping only ever changes these lists.
 public enum Slot: String, Sendable, CaseIterable {
     case skills, context, tools
-
-    public var noun: String {
-        switch self {
-        case .skills: "skill"
-        case .context: "doc"
-        case .tools: "tool"
-        }
-    }
     public var kind: Kind { Kind(rawValue: rawValue)! }
+    public var noun: String { kind.noun }
 }
 
 public struct Agent: Draft {
+    public static let kind = Kind.agents
     public var json: JSONValue
     public init(json: JSONValue) { self.json = json }
 
     public var role: String {
-        get { json["role"]?.string ?? "" }
+        get { text("role") }
         set { json["role"] = .string(newValue) }
     }
     public var mission: String {
-        get { json["mission"]?.string ?? "" }
+        get { text("mission") }
         set { json["mission"] = .string(newValue) }
+    }
+    public var instructions: String {
+        get { text("instructions") }
+        set { json["instructions"] = .string(newValue) }
     }
 
     private var loadout: JSONValue {
@@ -142,6 +221,14 @@ public struct Agent: Draft {
         }
     }
     public static let efforts = ["low", "medium", "high", "max"]
+
+    /// Where the agent may be rendered. Empty means everywhere.
+    public var targets: [String] { loadout["targets"]?.strings ?? [] }
+    public mutating func toggle(target: String) {
+        let now = targets
+        loadout["targets"] = .array((now.contains(target) ? now.filter { $0 != target } : now + [target]).map(JSONValue.string))
+    }
+    public static let allTargets = ["claude-code", "codex", "copilot", "opencode", "hum"]
 }
 
 public struct Carried: Identifiable, Equatable, Sendable {
@@ -159,29 +246,100 @@ public struct Carried: Identifiable, Equatable, Sendable {
 }
 
 public struct Roster: Draft {
+    public static let kind = Kind.rosters
     public var json: JSONValue
     public init(json: JSONValue) { self.json = json }
+
     public var members: [Carried] { (json["members"]?.array ?? []).compactMap(Carried.init) }
+    public mutating func add(_ id: String) {
+        guard !members.contains(where: { $0.id == id }) else { return }
+        json["members"] = .array((json["members"]?.array ?? []) + [.object(["id": .string(id)])])
+    }
+    public mutating func remove(_ id: String) {
+        json["members"] = .array((json["members"]?.array ?? []).filter { $0["id"]?.string != id })
+    }
 }
 
+/// Skills and docs are both a body of Markdown with a line about when it matters.
 public struct Skill: Draft {
+    public static let kind = Kind.skills
     public var json: JSONValue
     public init(json: JSONValue) { self.json = json }
+    public var body: String {
+        get { text("body") }
+        set { json["body"] = .string(newValue) }
+    }
+    /// Names of the extra files it ships with.
+    public var files: [String] { if case let .object(files) = json["files"] { files.keys.sorted() } else { [] } }
+}
+
+public struct Doc: Draft {
+    public static let kind = Kind.context
+    public var json: JSONValue
+    public init(json: JSONValue) { self.json = json }
+    public var body: String {
+        get { text("body") }
+        set { json["body"] = .string(newValue) }
+    }
+    public var topic: String {
+        get { json["kind"]?.string ?? "other" }
+        set { json["kind"] = .string(newValue) }
+    }
+    public static let topics = ["project", "decisions", "users", "security", "design", "architecture", "domain", "runbook", "rules", "work", "other"]
 }
 
 public struct Tool: Draft {
-    public enum Kind: String, Sendable { case mcp, cli, builtin }
+    public enum Form: String, Sendable, CaseIterable {
+        case mcp, cli, builtin
+        public var label: String {
+            switch self {
+            case .mcp: "MCP server"
+            case .cli: "Command"
+            case .builtin: "Built in"
+            }
+        }
+    }
+
+    public static let kind = Kind.tools
     public var json: JSONValue
     public init(json: JSONValue) { self.json = json }
-    public var kind: Kind { json["kind"]?.string.flatMap(Kind.init) ?? .builtin }
+    public var form: Form {
+        get { json["kind"]?.string.flatMap(Form.init) ?? .builtin }
+        set { json["kind"] = .string(newValue.rawValue) }
+    }
+    public var config: JSONValue {
+        get { json["config"] ?? .object([:]) }
+        set { json["config"] = newValue }
+    }
+    /// The server's rule for the name of a secret.
+    public static func isEnvName(_ text: String) -> Bool { text.wholeMatch(of: /[A-Z_][A-Z0-9_]*/) != nil }
 }
 
 public struct Model: Draft {
+    public static let kind = Kind.models
     public var json: JSONValue
     public init(json: JSONValue) { self.json = json }
-    public var ref: String { json["ref"]?.string ?? "" }
+    public var ref: String {
+        get { text("ref") }
+        set { json["ref"] = .string(newValue) }
+    }
     public var contextTokens: Int? { json["contextTokens"]?.int }
     public var strengths: [String] { json["strengths"]?.strings ?? [] }
+
+    /// A number as someone would type it, or nothing.
+    public func number(_ key: String) -> String {
+        switch json[key] {
+        case let .int(n): String(n)
+        case let .double(n): "\(n)"
+        default: ""
+        }
+    }
+    /// Reads a typed number; false when it isn't one the server would take.
+    public static func parse(_ text: String, whole: Bool) -> JSONValue? {
+        if let n = Int(text) { return n > 0 || (n == 0 && !whole) ? .int(n) : nil }
+        guard !whole, let n = Double(text), n.isFinite, n >= 0 else { return nil }
+        return .double(n)
+    }
 
     /// The server's rule for a model ref: `provider:model`.
     public static func isRef(_ text: String) -> Bool { text.wholeMatch(of: /[a-z][a-z0-9-]*:.+/) != nil }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What a chooser is open for.
 enum Equipping: Equatable {
-    case slot(Slot), model
+    case slot(Slot), model, handoff
 }
 
 /// The agent like a game's character view: itself in the middle, talking, with its tools as gear down both sides.
@@ -14,6 +14,7 @@ struct CharacterView: View {
     let width: CGFloat
     var small = false
     let equip: (Equipping) -> Void
+    @Environment(\.open) private var open
 
     private var stage: Color { Ink.color(Cast.shared.look(of: agent.id).stage) }
     private var slot: CGFloat { small ? 66 : 84 }
@@ -21,13 +22,12 @@ struct CharacterView: View {
     private var wide: Bool { width >= 860 }
 
     var body: some View {
-        let edit = { change in store.edit(agent.id, change) }
         HStack(alignment: .center, spacing: small ? 9 : 18) {
             gear(side: 0)
             VStack(spacing: 0) {
                 Balloon {
                     InlineField(label: "Mission: the one question this agent answers", value: agent.draft.mission, placeholder: "What one question does this agent answer?",
-                                font: .letter(small ? 18 : width > 1000 ? 28 : 24, 700)) { text in edit { $0.mission = text } }
+                                font: .letter(small ? 18 : width > 1000 ? 28 : 24, 700)) { text in store.edit(agent) { $0.mission = text } }
                 }
                 .frame(maxWidth: 570)
                 .padding(.bottom, small ? 9 : 18)
@@ -37,7 +37,7 @@ struct CharacterView: View {
                     Sprite(id: agent.id, scale: small ? 9 : 18).modifier(Hopping())
                     if wide { stats.frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                InlineField(label: "Role", value: agent.draft.role, placeholder: store.canWrite ? "Add a role" : "No role", font: .title(18), alignment: .center) { text in edit { $0.role = text } }
+                InlineField(label: "Role", value: agent.draft.role, placeholder: store.canWrite ? "Add a role" : "No role", font: .title(18), alignment: .center) { text in store.edit(agent) { $0.role = text } }
                     .padding(.horizontal, 15)
                     .padding(.vertical, 9)
                     .box()
@@ -47,7 +47,6 @@ struct CharacterView: View {
             }
             gear(side: 1)
         }
-        .disabled(!store.canWrite)
         .padding(small ? 12 : 24)
         .background(stage)
         .inked()
@@ -110,19 +109,20 @@ struct CharacterView: View {
     }
 
     @ViewBuilder private func filled(_ carried: Carried) -> some View {
-        let tool = store.tool(carried.id)
+        let tool = store.find(carried.id, Tool.self)?.draft
         let name = tool?.name ?? carried.id
-        Item(name: tool.map { $0.kind == .builtin ? "tool" : $0.kind.rawValue } ?? "tool", scale: 6)
-            .frame(width: slot, height: slot)
-            .box()
-            .help(tool?.summary ?? "")
+        Button { open(Key(.tools, carried.id)) } label: { FilledSlot(item: tool.map { $0.form == .builtin ? "tool" : $0.form.rawValue } ?? "tool", size: slot) }
+            .buttonStyle(.plain)
+            .help(tool.map { $0.summary.isEmpty ? "Open \(name)" : $0.summary } ?? "")
+            .accessibilityLabel("\(name), \(tool?.form.label ?? "tool")")
             .overlay(alignment: .topTrailing) {
                 if store.canWrite {
-                    IconButton(mark: .remove, label: "Unequip \(name)", boxed: true) { store.edit(agent.id) { $0.unequip(carried.id, from: .tools) } }.offset(x: small ? 12 : 6, y: small ? -12 : -6)
+                    IconButton(mark: .remove, label: "Unequip \(name)", boxed: true) { store.edit(agent) { $0.unequip(carried.id, from: .tools) } }.offset(x: small ? 12 : 6, y: small ? -12 : -6)
                 }
             }
         VStack(spacing: 0) {
             Text(name).font(.letter(14, 700))
+            if let version = carried.version { Text("Pinned to v\(version)").font(.letter(14)) }
             if !carried.allow.isEmpty { Text(count(carried.allow.count, "action")).font(.letter(14)).help(carried.allow.joined(separator: ", ")) }
         }
         .multilineTextAlignment(.center)
@@ -140,6 +140,13 @@ struct CharacterView: View {
             Color.clear.frame(width: slot, height: slot).dashed()
         }
     }
+}
+
+private struct FilledSlot: View {
+    let item: String
+    let size: CGFloat
+    @Environment(\.isFocused) private var focused
+    var body: some View { Item(name: item, scale: 6).frame(width: size, height: size).box().contentShape(.rect).focusRing(focused) }
 }
 
 private struct EmptySlot: View {
@@ -166,20 +173,21 @@ struct CarriedList: View {
     let slot: Slot
     var details = true
     let equip: (Equipping) -> Void
+    @Environment(\.open) private var open
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(agent.draft.carried(slot)) { carried in
-                let name = store.name(slot, carried.id)
+                let key = Key(slot.kind, carried.id), name = store.name(key)
                 HStack(alignment: .center, spacing: 12) {
                     Item(name: slot == .skills ? "skill" : "context").frame(width: 36, height: 36).box()
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(name).font(.letter(16, 600))
+                        Button(name) { open(key) }.buttonStyle(NameLink())
                         if details, let words = detail(carried) { Text(words).font(.letter(14)).lineLimit(2).help(words) }
                     }
                     Spacer(minLength: 0)
                     if store.canWrite {
-                        IconButton(mark: .remove, label: "Unequip \(name)") { store.edit(agent.id) { $0.unequip(carried.id, from: slot) } }
+                        IconButton(mark: .remove, label: "Unequip \(name)") { store.edit(agent) { $0.unequip(carried.id, from: slot) } }
                     }
                 }
             }
@@ -195,7 +203,7 @@ struct CarriedList: View {
     }
 
     private func detail(_ carried: Carried) -> String? {
-        var words = slot == .skills ? store.skillDetails[carried.id]?.summary ?? "" : ""
+        var words = slot == .skills ? store.find(carried.id, Skill.self)?.draft.summary ?? "" : store.find(carried.id, Doc.self)?.draft.summary ?? ""
         if let version = carried.version { words = "Pinned to v\(version). " + words }
         return words.isEmpty ? nil : words
     }
@@ -225,9 +233,9 @@ struct ModelLadder: View {
                     Spacer(minLength: 0)
                     if store.canWrite {
                         HStack(spacing: 0) {
-                            IconButton(mark: .earlier, label: "Try \(ref) earlier") { store.edit(agent.id) { $0.move(model: ref, by: -1) } }.disabled(i == 0)
-                            IconButton(mark: .later, label: "Try \(ref) later") { store.edit(agent.id) { $0.move(model: ref, by: 1) } }.disabled(i == models.count - 1)
-                            IconButton(mark: .remove, label: "Remove \(ref)") { store.edit(agent.id) { $0.models.removeAll { $0 == ref } } }
+                            IconButton(mark: .earlier, label: "Try \(ref) earlier") { store.edit(agent) { $0.move(model: ref, by: -1) } }.disabled(i == 0)
+                            IconButton(mark: .later, label: "Try \(ref) later") { store.edit(agent) { $0.move(model: ref, by: 1) } }.disabled(i == models.count - 1)
+                            IconButton(mark: .remove, label: "Remove \(ref)") { store.edit(agent) { $0.models.removeAll { $0 == ref } } }
                         }
                     }
                 }
@@ -249,30 +257,42 @@ struct EquipChooser: View {
         switch equipping {
         case let .slot(slot):
             Chooser(title: "Equip a \(slot.noun)", choices: choices(slot), pick: { id in
-                store.edit(agent.id) { $0.equip(id, in: slot) }
+                store.edit(agent) { $0.equip(id, in: slot) }
                 close()
             }, close: close)
         case .model:
             let have = agent.draft.models
-            Chooser(title: "Add a model, or type a ref", choices: store.models.filter { !have.contains($0.draft.ref) }.map {
+            Chooser(title: "Add a model, or type a ref", choices: store.list(Model.self).filter { !have.contains($0.draft.ref) }.map {
                 Choice(id: $0.draft.ref, name: $0.draft.name, detail: $0.draft.strengths.isEmpty ? nil : $0.draft.strengths.joined(separator: ", "))
             }, typed: { text in
                 have.contains(text) ? "Already on the ladder." : Model.isRef(text) ? nil : "Model refs look like provider:model, for example ollama:qwen3-coder:30b."
             }, pick: { ref in
-                store.edit(agent.id) { if !$0.models.contains(ref) { $0.models.append(ref) } }
+                store.edit(agent) { if !$0.models.contains(ref) { $0.models.append(ref) } }
                 close()
             }, close: close)
+        case .handoff:
+            let have = Set(agent.draft[words: "handsOffTo"].items + [agent.id])
+            Chooser(title: "Hand off to which agent?", choices: store.agents.filter { !have.contains($0.id) }.map { Choice(id: $0.id, name: $0.draft.name, detail: $0.draft.role, sprite: $0.id) },
+                    none: "It already hands off to every other agent.", pick: { id in
+                        store.edit(agent) { $0[words: "handsOffTo"].add(id) }
+                        close()
+                    }, close: close)
         }
     }
 
     private func choices(_ slot: Slot) -> [Choice] {
-        let have = Set(agent.draft.carried(slot).map(\.id))
-        let all: [(String, String, Int?)] = switch slot {
-        case .skills: store.skills.map { ($0.id, $0.name, $0.latestVersion) }
-        case .context: store.docs.map { ($0.id, $0.name, $0.latestVersion) }
-        case .tools: store.tools.map { ($0.id, $0.draft.name, $0.latestVersion) }
+        switch slot {
+        case .skills: choices(store.list(Skill.self), slot)
+        case .context: choices(store.list(Doc.self), slot)
+        case .tools: choices(store.list(Tool.self), slot)
         }
-        return all.filter { !have.contains($0.0) }.map { Choice(id: $0.0, name: $0.1, detail: $0.2 == nil ? "Never published: publish it before this agent" : nil) }
+    }
+
+    private func choices<D: Draft>(_ records: [Record<D>], _ slot: Slot) -> [Choice] {
+        let have = Set(agent.draft.carried(slot).map(\.id))
+        return records.filter { !have.contains($0.id) }.map {
+            Choice(id: $0.id, name: $0.draft.name, detail: $0.latestVersion == nil ? "Never published: publish it before this agent" : $0.draft.summary.isEmpty ? nil : $0.draft.summary)
+        }
     }
 }
 

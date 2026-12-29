@@ -75,31 +75,27 @@ public struct Client: Sendable {
     }
 
     public func me() async throws -> Me { try await send("GET", "me") }
-    public func list(_ kind: Kind) async throws -> [Summary] { try await send("GET", "records/\(kind.rawValue)") }
-    public func get<D: Draft>(_ kind: Kind, _ id: String) async throws -> Record<D> { try await send("GET", "records/\(kind.rawValue)/\(id)") }
-    public func save<D: Draft>(_ kind: Kind, _ id: String, _ draft: D) async throws -> Record<D> {
-        try await send("PUT", "records/\(kind.rawValue)/\(id)", body: draft.json)
+
+    /// Every record of a kind with its draft, archived ones too.
+    public func all<D: Contents>(_ kind: Kind) async throws -> [Record<D>] {
+        try await send("GET", "records/\(kind.rawValue)", query: [URLQueryItem(name: "all", value: "1"), URLQueryItem(name: "drafts", value: "1")])
     }
-    public func latest<D: Draft>(_ kind: Kind, _ id: String) async throws -> Published<D> {
-        try await send("GET", "records/\(kind.rawValue)/\(id)/versions/latest")
+    public func get<D: Contents>(_ key: Key) async throws -> Record<D> { try await send("GET", path(key)) }
+    public func save<D: Contents>(_ key: Key, _ draft: D) async throws -> Record<D> { try await send("PUT", path(key), body: draft.json) }
+    public func versions(_ key: Key) async throws -> [Version] { try await send("GET", "\(path(key))/versions") }
+    func latest(_ key: Key) async throws -> JSONValue { try await (send("GET", "\(path(key))/versions/latest") as Published).data }
+    public func publish(_ key: Key, note: String? = nil) async throws -> PublishResult {
+        try await send("POST", "\(path(key))/publish", body: .object(note.map { ["note": .string($0)] } ?? [:]))
     }
-    public func publish(_ kind: Kind, _ id: String, note: String? = nil) async throws -> PublishResult {
-        try await send("POST", "records/\(kind.rawValue)/\(id)/publish", body: .object(note.map { ["note": .string($0)] } ?? [:]))
+    func setArchived(_ key: Key, _ archived: Bool) async throws {
+        let _: JSONValue = try await send("POST", "\(path(key))/\(archived ? "archive" : "unarchive")", body: .object([:]))
     }
 
-    /// Every record of a kind with its draft, in the list's order.
-    public func all<D: Draft>(_ kind: Kind) async throws -> [Record<D>] {
-        let list = try await list(kind)
-        return try await withThrowingTaskGroup(of: (Int, Record<D>).self) { group in
-            for (i, item) in list.enumerated() { group.addTask { (i, try await get(kind, item.id)) } }
-            var found: [(Int, Record<D>)] = []
-            for try await one in group { found.append(one) }
-            return found.sorted { $0.0 < $1.0 }.map(\.1)
-        }
-    }
+    private func path(_ key: Key) -> String { "records/\(key.kind.rawValue)/\(key.id)" }
 
-    private func send<T: Decodable>(_ method: String, _ path: String, body: JSONValue? = nil) async throws -> T {
-        var request = URLRequest(url: base.appending(path: "api/\(path)"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: JSONValue? = nil) async throws -> T {
+        let url = base.appending(path: "api/\(path)")
+        var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -115,7 +111,7 @@ public struct Client: Sendable {
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
-            throw ApiError(status: status, message: "That address answered, but not like an agent-pack server.")
+            throw ApiError(status: status, message: "That address answered, but not like an agent-pack server. If it is one, it may need updating.")
         }
     }
 }

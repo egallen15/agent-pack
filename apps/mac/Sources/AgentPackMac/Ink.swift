@@ -38,6 +38,8 @@ extension Font {
 
     /// Its pixels only land cleanly at these two sizes.
     static let pixel = Font.custom("DepartureMono-Regular", fixedSize: 16.5)
+    /// For text that runs past a few lines.
+    static let code = Font.custom("JetBrainsMono-Regular", fixedSize: 14)
     static let pixelBig = Font.custom("DepartureMono-Regular", fixedSize: 33)
 
     /// The fonts sit in the app bundle; scripts/build-app.sh copies them from the web app's packages.
@@ -106,6 +108,14 @@ struct Sprite: View {
     var body: some View {
         let look = Cast.shared.look(of: id)
         Pixels(rows: Cast.shared.head(look.head), scale: scale, costume: (look.body, look.accent))
+    }
+}
+
+/// A small sprite on its own colour, for rows and chips.
+struct Portrait: View {
+    let id: String
+    var body: some View {
+        Sprite(id: id, scale: 3).padding(.top, 6).padding(.horizontal, 3).background(Ink.color(Cast.shared.look(of: id).stage))
     }
 }
 
