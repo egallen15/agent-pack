@@ -1,9 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Plus } from "lucide-react";
 import { ContextKind, Slug, type Kind, type RecordData } from "@agent-pack/schema";
 import { api, ApiError, KIND_PATHS } from "../api.ts";
 import { go, href } from "../router.ts";
 import { useCanWrite } from "../App.tsx";
+import { Masthead } from "../cast.tsx";
 import { DraftDiff, ErrorNote, History, ListEdit, PublishBar, SaveOnBlur, Status, useLoad, useRecord, useToast } from "../ui.tsx";
 
 type LibraryKind = "skill" | "context" | "tool" | "model";
@@ -56,8 +56,8 @@ export function NewRecord({ kind, noun, onCreated }: { kind: Kind; noun: string;
   };
   if (!open) {
     return (
-      <button className="btn" onClick={() => setOpen(true)}>
-        <Plus size={16} /> New {noun}
+      <button className="btn primary" onClick={() => setOpen(true)}>
+        New {noun}
       </button>
     );
   }
@@ -75,7 +75,7 @@ export function NewRecord({ kind, noun, onCreated }: { kind: Kind; noun: string;
       <button className="btn primary" type="submit">
         Create
       </button>
-      {error && <span className="status" style={{ color: "var(--danger)" }}>{error}</span>}
+      {error && <div className="error" role="alert">{error}</div>}
     </form>
   );
 }
@@ -107,7 +107,7 @@ export function LibraryList({ kind }: { kind: LibraryKind }) {
         {data?.map((r) => (
           <a key={r.id} className="row" href={href(...pathFor(kind, r.id))}>
             <span className="row-title">
-              {r.name}
+              <span className="row-name">{r.name}</span>
               <span className="id">{r.id}</span>
             </span>
             <Description kind={kind} id={r.id} />
@@ -243,16 +243,12 @@ export function RecordEditor({ kind, id }: { kind: LibraryKind; id: string }) {
       <a className="crumb" href={href(...pathFor(kind))}>
         {COPY[kind].title}
       </a>
-      <header className="page-head">
-        <div style={{ flex: 1 }}>
-          <h1>
-            <SaveOnBlur className="inline-edit" value={data.name} label="Name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
-          </h1>
-        </div>
-        <span className="version">
-          <span className="id">{id}</span> {record.latestVersion ? `v${record.latestVersion}` : ""}
-        </span>
-      </header>
+      <Masthead version={record.latestVersion} date={published?.createdAt}>
+        <h1>
+          <SaveOnBlur multiline singleLine className="inline-edit" value={data.name} label="Name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
+        </h1>
+        <span className="id">{id}</span>
+      </Masthead>
       <ErrorNote error={error} />
       <div className="editor">
         <div className="editor-main">{fields}</div>
@@ -285,7 +281,7 @@ export function RecordEditor({ kind, id }: { kind: LibraryKind; id: string }) {
           )}
           {canWrite && (
             <button
-              className="btn quiet"
+              className="btn small"
               onClick={async () => {
                 await api.archive(kind, id, !record.archived);
                 toast(record.archived ? "Restored" : "Archived");
@@ -333,7 +329,7 @@ function JsonField({ value, onSave, disabled }: { value: Record<string, unknown>
           }
         }}
       />
-      {error && <span style={{ color: "var(--danger)" }}>{error}</span>}
+      {error && <div className="error" role="alert">{error}</div>}
     </label>
   );
 }

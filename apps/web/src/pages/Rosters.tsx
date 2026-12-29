@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
 import type { Roster } from "@agent-pack/schema";
 import { api } from "../api.ts";
 import { go, href } from "../router.ts";
 import { useCanWrite } from "../App.tsx";
+import { AgentPanel, CastLine, Masthead } from "../cast.tsx";
+import { Sprite, lookOf } from "../sprites.tsx";
 import { DraftDiff, ErrorNote, History, Picker, PublishBar, SaveOnBlur, Status, plural, useLoad, useRecord } from "../ui.tsx";
 import { NewRecord } from "./Library.tsx";
 
@@ -31,7 +32,7 @@ export function RosterList() {
         {data?.map((r) => (
           <a key={r.id} className="row" href={href("rosters", r.id)}>
             <span className="row-title">
-              {r.name}
+              <span className="row-name">{r.name}</span>
               <span className="id">{r.id}</span>
             </span>
             <RosterDescription id={r.id} />
@@ -46,7 +47,13 @@ export function RosterList() {
 
 function RosterDescription({ id }: { id: string }) {
   const { data } = useLoad(() => api.get("roster", id), [id]);
-  return <span className="row-desc">{data && `${plural(data.draft.members.length, "agent")}. ${data.draft.description}`}</span>;
+  if (!data) return <span />;
+  return (
+    <span>
+      <span className="row-desc">{`${plural(data.draft.members.length, "agent")}. ${data.draft.description}`}</span>
+      <CastLine ids={data.draft.members.map((m) => m.id)} />
+    </span>
+  );
 }
 
 export function RosterPage({ id }: { id: string }) {
@@ -76,26 +83,24 @@ export function RosterPage({ id }: { id: string }) {
       <a className="crumb" href={href("rosters")}>
         Rosters
       </a>
-      <header className="page-head">
-        <div style={{ flex: 1 }}>
-          <h1>
-            <SaveOnBlur className="inline-edit" value={roster.name} label="Roster name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
-          </h1>
-          <p>
-            <SaveOnBlur
-              className="inline-edit"
-              value={roster.description}
-              placeholder="What is this team for?"
-              label="Roster description"
-              disabled={!canWrite}
-              onSave={(description) => update({ description })}
-            />
-          </p>
-        </div>
-        <span className="version">
-          <span className="id">{id}</span> {record.latestVersion ? `v${record.latestVersion}` : ""}
-        </span>
-      </header>
+      <Masthead version={record.latestVersion} date={published?.createdAt}>
+        <h1>
+          <SaveOnBlur multiline singleLine className="inline-edit" value={roster.name} label="Roster name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
+        </h1>
+        <p>
+          <SaveOnBlur
+            multiline
+            singleLine
+            className="inline-edit"
+            value={roster.description}
+            placeholder="What is this team for?"
+            label="Roster description"
+            disabled={!canWrite}
+            onSave={(description) => update({ description })}
+          />
+        </p>
+        <span className="id">{id}</span>
+      </Masthead>
       <ErrorNote error={error} />
       {stale.length > 0 && !record.dirty && (
         <div className="notice">
@@ -109,48 +114,25 @@ export function RosterPage({ id }: { id: string }) {
             . Publish the roster to use the newer {stale.length === 1 ? "version" : "versions"}.
           </span>
           {canWrite && (
-            <button className="btn primary small" onClick={() => void publish(`Picks up ${stale.map((s) => `${s.id} v${s.latest}`).join(", ")}`)}>
+            <button className="btn primary" onClick={() => void publish(`Picks up ${stale.map((s) => `${s.id} v${s.latest}`).join(", ")}`)}>
               Publish v{(record.latestVersion ?? 0) + 1}
             </button>
           )}
         </div>
       )}
 
-      <div className="roster-grid">
-        {roster.members.map((m, i) => {
-          const agent = details.data?.[i];
-          const a = agent?.draft;
-          return (
-            <article className="member" key={m.id}>
-              <div className="member-name">
-                <a href={href("agents", m.id)}>{a?.name ?? m.id}</a>
-                {agent && <Status record={agent} />}
-              </div>
-              <p className={`member-mission${a?.mission ? "" : " missing"}`}>{a?.mission || (agent === null ? "This agent no longer exists." : "No mission yet")}</p>
-              {a && (
-                <div className="member-meta">
-                  <span>
-                    <b>{a.loadout.models[0] ?? "No model"}</b>
-                    {a.loadout.models.length > 1 && ` + ${a.loadout.models.length - 1} more`}
-                  </span>
-                  <span>{plural(a.loadout.skills.length, "skill")}</span>
-                  <span>{plural(a.loadout.context.length, "doc")}</span>
-                  <span>{plural(a.loadout.tools.length, "tool")}</span>
-                </div>
-              )}
-              {canWrite && (
-                <button className="icon-btn remove" aria-label={`Remove ${m.id} from this roster`} onClick={() => update({ members: roster.members.filter((x) => x.id !== m.id) })}>
-                  <X size={15} />
-                </button>
-              )}
-            </article>
-          );
-        })}
+      <div className="comic">
+        {roster.members.map((m, i) => (
+          <AgentPanel
+            key={m.id}
+            id={m.id}
+            agent={details.data?.[i]}
+            onRemove={canWrite ? () => update({ members: roster.members.filter((x) => x.id !== m.id) }) : undefined}
+          />
+        ))}
         {canWrite && (
           <button className="add-member" onClick={() => setAdding(true)}>
-            <span>
-              <Plus size={18} style={{ verticalAlign: "-3px" }} /> Add an agent
-            </span>
+            Add an agent
           </button>
         )}
       </div>
@@ -158,7 +140,7 @@ export function RosterPage({ id }: { id: string }) {
       {adding && (
         <Picker
           title="Add an agent to this roster"
-          items={(agents.data ?? []).filter((a) => !memberIds.includes(a.id)).map((a) => ({ id: a.id, label: a.name, sub: a.latestVersion ? `v${a.latestVersion}` : "Never published" }))}
+          items={(agents.data ?? []).filter((a) => !memberIds.includes(a.id)).map((a) => ({ id: a.id, label: a.name, sub: a.latestVersion ? `v${a.latestVersion}` : "Never published", art: <span className={`stage-${lookOf(a.id).stage}`}><Sprite id={a.id} scale={3} /></span> }))}
           onClose={() => setAdding(false)}
           onPick={(agentId) => {
             setAdding(false);
