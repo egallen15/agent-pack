@@ -24,6 +24,9 @@ const ITEMS = {
   skill: "....kkk. ...kyyk. ..kyyk.. .kyykkk. .kkyyyk. ..kyyk.. ..kyk... ..kk....",
   context: ".kkkkk.. .kwwkkk. .kwwwwk. .kwkkwk. .kwwwwk. .kwkkwk. .kwwwwk. .kkkkkk.",
   tool: ".kkkkkk. kttttttk kttttttk .kkookk. ..kook.. ..kook.. ..kook.. ..kkkk..",
+  // Tools up close, by kind. A built-in tool keeps the hammer.
+  mcp: "..k..k.. ..k..k.. .kkkkkk. .kvvvvk. .kvvvvk. ..kvvk.. ...kk... ...kk...",
+  cli: "kkkkkkkk kwwwwwwk kkkkkkkk kkgkkkkk kkkgkkkk kkgkkggk kkkkkkkk kkkkkkkk",
 } as const;
 export type ItemKind = keyof typeof ITEMS;
 
@@ -83,7 +86,7 @@ const HEAD_PATHS = Object.fromEntries(Object.entries(HEADS).map(([k, g]) => [k, 
 const ITEM_PATHS = Object.fromEntries(Object.entries(ITEMS).map(([k, g]) => [k, paths(g.split(" "))])) as Record<ItemKind, Map<string, string>>;
 const TAIL_PATHS = paths("kwwwk kwwwk kwwk. kwk.. kk...".split(" "));
 
-const INKS: Record<string, string> = { k: css("ink"), w: css("paper"), y: css("yellow"), t: css("teal"), o: css("orange") };
+const INKS: Record<string, string> = { k: css("ink"), w: css("paper"), y: css("yellow"), t: css("teal"), o: css("orange"), v: css("violet"), g: css("lime") };
 
 function Pixels({ art, w, h, scale, inks = INKS, className }: { art: Map<string, string>; w: number; h: number; scale: number; inks?: Record<string, string>; className?: string }) {
   return (
@@ -96,13 +99,13 @@ function Pixels({ art, w, h, scale, inks = INKS, className }: { art: Map<string,
 }
 
 /** Scale is screen pixels per sprite pixel, always a multiple of the 3px design pixel. */
-export const Sprite = memo(function Sprite({ id, scale = 6 }: { id: string; scale?: 3 | 6 | 9 | 12 }) {
+export const Sprite = memo(function Sprite({ id, scale = 6 }: { id: string; scale?: 3 | 6 | 9 | 12 | 18 }) {
   const look = lookOf(id);
   return <Pixels className="sprite" art={HEAD_PATHS[look.head]} w={16} h={16} scale={scale} inks={{ ...INKS, a: css(look.body), b: css(look.accent) }} />;
 });
 
-export const Item = memo(function Item({ kind }: { kind: ItemKind }) {
-  return <Pixels art={ITEM_PATHS[kind]} w={8} h={8} scale={3} />;
+export const Item = memo(function Item({ kind, scale = 3 }: { kind: ItemKind; scale?: 3 | 6 }) {
+  return <Pixels art={ITEM_PATHS[kind]} w={8} h={8} scale={scale} />;
 });
 
 export const Tail = () => <Pixels className="tail" art={TAIL_PATHS} w={5} h={5} scale={3} />;

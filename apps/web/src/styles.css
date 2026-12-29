@@ -768,23 +768,227 @@ main {
   background: var(--paper);
 }
 
-/* ---- Agent sheet ------------------------------------------------------------------------ */
+/* ---- Agent page: the character screen ---------------------------------------------------- */
+
+/* The character in the middle, its gear down both sides, standing on its role. */
+.character {
+  display: grid;
+  grid-template-columns: 96px minmax(130px, 1fr) 288px minmax(130px, 1fr) 96px;
+  grid-template-areas:
+    "left balloon balloon balloon right"
+    "left model   figure  stats   right"
+    "left role    role    role    right";
+  grid-template-rows: auto 1fr auto;
+  column-gap: 18px;
+  padding: 24px;
+  border: var(--line);
+  background: var(--stage);
+}
+
+.character > .balloon {
+  grid-area: balloon;
+  justify-self: center;
+  width: 100%;
+  max-width: 570px;
+  margin-bottom: 30px;
+}
+
+.character > .balloon > .tail {
+  left: calc(50% - 6px);
+}
+
+.character > .sprite {
+  grid-area: figure;
+  align-self: end;
+  justify-self: center;
+}
+
+/* The one question this agent answers: the loudest words on the page, on purpose. */
+.mission {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 700 clamp(21px, 2.8cqi, 30px) / 1.15 var(--letter);
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+}
+
+.first-model,
+.stats {
+  align-self: center;
+  margin: 0;
+  padding: 9px 12px;
+  border: var(--line);
+  background: var(--paper);
+}
+
+.first-model {
+  grid-area: model;
+  justify-self: end;
+  font-weight: 600;
+}
+
+.first-model h3 {
+  margin-bottom: 3px;
+  font-size: 18px;
+}
+
+.first-model small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stats {
+  grid-area: stats;
+  justify-self: start;
+  min-width: 141px;
+}
+
+.stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stats dt {
+  font-weight: 600;
+}
+
+.stats dd {
+  margin: 0;
+  font: 400 16.5px/1.5 var(--pixel);
+}
+
+.role {
+  grid-area: role;
+  padding: 9px 15px;
+  border: var(--line);
+  background: var(--paper);
+  font: 400 18px/1.2 var(--title);
+}
+
+.role .inline-edit {
+  text-align: center;
+}
+
+.gear-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-column.left {
+  grid-area: left;
+}
+
+.gear-column.right {
+  grid-area: right;
+}
+
+.gear-column li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 129px; /* a slot and two lines, so both sides line up */
+}
+
+.gear-slot {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: var(--line);
+  background: var(--paper);
+}
+
+.gear-slot.open {
+  border: var(--empty);
+  background: transparent;
+}
+
+button.gear-slot {
+  cursor: pointer;
+}
+
+a.gear-slot:hover {
+  background: var(--ink);
+}
+
+button.gear-slot:hover {
+  border-style: solid;
+  background: var(--paper);
+}
+
+.gear-name {
+  max-width: 100%;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.gear-name small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.gear-column .icon-btn {
+  position: absolute;
+  top: -9px;
+  right: -3px;
+  width: 27px;
+  height: 27px;
+  border: var(--line);
+  background: var(--paper);
+}
+
+.panel.skill-panel {
+  border-top: 0;
+}
+
+.skill-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 6px 30px;
+}
+
+.skill-list .slot {
+  align-items: flex-start;
+}
+
+.skill-list .slot.open {
+  align-items: center;
+}
 
 .sheet {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(330px, 0.85fr);
   grid-template-areas:
-    "splash loadout"
+    "scope loadout"
     "instructions loadout";
   grid-template-rows: auto 1fr;
   gap: var(--gutter);
   align-items: start;
+  margin-top: var(--gutter);
 }
 
-.splash {
-  grid-area: splash;
+.scope {
+  grid-area: scope;
   border: var(--line);
-  background: var(--stage);
 }
 
 .loadout {
@@ -803,31 +1007,9 @@ main {
   field-sizing: content;
 }
 
-.splash > .balloon {
-  margin: 24px 24px 0;
-}
-
-.splash .stage {
-  padding: 33px 36px 0;
-}
-
-/* The one question this agent answers: the loudest words on the page, on purpose. */
-.mission {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: 700 clamp(24px, 3.4cqi, 36px) / 1.12 var(--letter);
-  resize: none;
-  overflow: hidden;
-  field-sizing: content;
-}
-
 .bounds {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-top: var(--line);
   background: var(--paper);
 }
 
@@ -1105,14 +1287,17 @@ a.chip {
 /* Removing is secondary, so it waits until you point at the thing. */
 @media (hover: hover) {
   .list-edit .icon-btn,
-  .caption .icon-btn {
+  .caption .icon-btn,
+  .gear-column .icon-btn {
     opacity: 0;
   }
 
   .list-edit li:hover .icon-btn,
   .agent-panel:hover .icon-btn,
   .list-edit .icon-btn:focus-visible,
-  .caption .icon-btn:focus-visible {
+  .caption .icon-btn:focus-visible,
+  .gear-column li:hover .icon-btn,
+  .gear-column .icon-btn:focus-visible {
     opacity: 1;
   }
 }
@@ -1362,7 +1547,8 @@ a.chip {
 /* ---- Motion: only in answer to something you did, and only in jumps ----------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .agent-panel:hover .stage > .sprite {
+  .agent-panel:hover .stage > .sprite,
+  .character > .sprite:hover {
     animation: hop 0.5s steps(1) infinite;
   }
 
@@ -1394,8 +1580,27 @@ a.chip {
   }
 
   .sheet {
-    grid-template-areas: "splash" "loadout" "instructions";
+    grid-template-areas: "scope" "loadout" "instructions";
     grid-template-rows: auto;
+  }
+
+  /* Gear stays beside the character; the model and stats drop below. */
+  .character {
+    grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr) 84px;
+    grid-template-areas:
+      "balloon balloon balloon balloon"
+      "left    figure  figure  right"
+      "role    role    role    role"
+      "model   model   stats   stats";
+    grid-template-rows: auto;
+    column-gap: 12px;
+  }
+
+  .first-model,
+  .stats {
+    align-self: stretch;
+    justify-self: stretch;
+    margin-top: 12px;
   }
 
   .row {
@@ -1408,6 +1613,37 @@ a.chip {
 
   .row .version {
     display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .character {
+    grid-template-columns: 66px minmax(0, 1fr) minmax(0, 1fr) 66px;
+    column-gap: 6px;
+    padding: 12px;
+  }
+
+  /* Nine screen pixels to each of its own, so the grid still lands. */
+  .character > .sprite {
+    width: 144px;
+    height: 144px;
+  }
+
+  .gear-slot {
+    width: 66px;
+    height: 66px;
+  }
+
+  .gear-column li {
+    min-height: 111px;
+  }
+
+  .gear-column .icon-btn {
+    right: -9px;
+  }
+
+  .stats {
+    min-width: 0;
   }
 }
 

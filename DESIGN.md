@@ -215,6 +215,17 @@ drafts and nothing else. It is never a background texture.
 the left and its items on the right, then a white caption with the name, status and first
 model. The sprite stands on the caption's top line; it never floats.
 
+**Character screen.** The top of an agent's page, laid out like a game's character view. The
+sprite stands in the middle at 288px on a bar holding its role, talking in a balloon. Its
+tools are gear slots down both sides, with its first model on the left and its stats on the
+right. Skills follow directly below, with descriptions. Everything else about the agent
+comes after that. Stats are plain facts; don't invent a power score.
+
+**Gear slot.** An 84px square with a 48px item: a plug for an MCP server, a terminal for a
+command, a hammer for a built-in tool. The name sits underneath. Tools alternate left and
+right. There are at least three slots a side and always an empty one, which opens the
+picker. Slots shrink to 66px on phones but stay beside the character.
+
 **Balloon.** Holds an agent's own words: its mission. The tail points at the sprite. The
 app itself never speaks in a balloon, so errors, hints and empty states go in boxes.
 
@@ -254,7 +265,7 @@ Lucide with a 3px stroke and square caps. Pixel icons are reserved for items.
 - Use ink, paper, a body costume and one accent. No shading and no in-between colours.
 - Make the head carry the job: a hard hat builds, a big lens reviews, goggles research. It
   should be recognisable as a solid black shape at 48px.
-- Scale by whole multiples of 3: 48, 96, 144 or 192px. Set `shape-rendering: crispEdges`
+- Scale by whole multiples of 3: 48, 96, 144, 192 or 288px. Set `shape-rendering: crispEdges`
   on SVG and `image-rendering: pixelated` on images.
 - Agents people create get one of the spare heads and a set of costumes, picked from the
   agent's id so it stays the same everywhere. Add a spare head to `SPARE` to widen the cast.
