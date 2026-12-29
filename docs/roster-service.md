@@ -75,7 +75,7 @@ packages/render   adapters: roster/agent -> files or a manifest for each target
 apps/server       Hono REST API; serves the web app
 apps/web          roster, agent, loadout editor, library, models, version diffs
 apps/cli          `agent-pack` rewritten in TS; talks to the server API
-apps/mac          later: SwiftUI client of the same API
+apps/mac          SwiftUI client of the same API: character screen, menu bar strip
 ```
 
 ### Database
@@ -204,6 +204,22 @@ drop it with a warning, never silently.
   `GET /api/manifest.schema.json`, and `agent-pack manifest <roster>` (also
   offline with `--from`). The hum side is next, in the hum repo.
 
+- **Phase 5, first slice done:** `apps/mac`, a Swift package that
+  `scripts/build-app.sh` wraps into an app. It has the character screen (name,
+  mission, role, tools, skills, context, models, effort, publish) and a menu bar
+  strip with the same controls. `packages/cast` holds the art both apps draw.
+  - An edit is applied to the server's latest draft just before saving, so an
+    edit made elsewhere to another field survives.
+  - After an agent is published, the app offers to republish the roster that
+    still runs the old version. If that roster has unpublished edits of its
+    own it links to the web app instead, because it can't show them.
+  - `swift test` in `apps/mac` covers the client and records. With
+    `AGENT_PACK_TEST_URL` and `AGENT_PACK_TEST_TOKEN` it also edits and
+    publishes on a real server: use a copy of the database.
+  - Still in the web app only: scope, handoffs, instructions, history, targets,
+    the library, and creating or changing rosters. The app is signed for this
+    Mac only and doesn't update itself.
+
 Known gaps: the CLI now depends on the
 private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls
 Prisma into the CLI. Fixed in phase 2: the CLI now depends on the schema, files and
@@ -236,13 +252,12 @@ not checked against a running Codex or Copilot.
 - 2026-12-18: the database is the source of truth; git is an export format.
 - 2026-12-18: agent-pack is its own service; hum is a consumer.
 - 2026-12-18: hosted Postgres on Railway from day one, with Prisma.
+- 2026-12-29: the Mac app is native SwiftUI, drawn in the DESIGN.md comic style.
 
 ## Open questions
 
 - **Secrets for tools:** store only env var names and resolve them on the
   consumer (proposed), or keep secrets in the macOS keychain through the Mac app?
-- **Mac app:** native SwiftUI (matches hum's planned `apps/apple`) or a wrapped
-  web app?
 - **Scope of modules:** do `kind` (workflow, integration, domain, control) and
   `module.toml` survive as a way to bundle skills plus tools plus context, or do
   loadouts replace them entirely?

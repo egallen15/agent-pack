@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@agent-pack/cast": "0.1.0",
     "@agent-pack/schema": "0.1.0",
     "@fontsource-variable/shantell-sans": "^6.0.1",
     "@fontsource/dela-gothic-one": "^6.0.1",
