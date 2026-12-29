@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+packages/store/src/generated
+.env
+.env.*
+.git
+.claude
+apps/mac
