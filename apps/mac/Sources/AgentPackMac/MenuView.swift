@@ -5,7 +5,8 @@ import SwiftUI
 struct MenuView: View {
     static let width: CGFloat = 543
     let store: RosterStore
-    let openWindow: () -> Void
+    /// Opens the window, on a record's page if one is given.
+    let openWindow: (Key?) -> Void
     @State private var equipping: Equipping?
 
     var body: some View {
@@ -15,7 +16,7 @@ struct MenuView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Sign in to see your roster").font(.title(18))
                     if let error = store.error { ErrorBox(message: error) }
-                    Button("Sign in", action: openWindow).buttonStyle(ComicButton(primary: true))
+                    Button("Sign in") { openWindow(nil) }.buttonStyle(ComicButton(primary: true))
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -32,7 +33,7 @@ struct MenuView: View {
             }
             Rule()
             HStack(spacing: 18) {
-                Button("Open agent-pack", action: openWindow).buttonStyle(TextLink())
+                Button("Open agent-pack") { openWindow(store.agent?.key) }.buttonStyle(TextLink())
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(TextLink())
             }
@@ -46,6 +47,8 @@ struct MenuView: View {
         .background(Ink.stock)
         .inked()
         .environment(\.colorScheme, .light)
+        .environment(\.canWrite, store.canWrite)
+        .environment(\.open, Opener(from: "strip") { openWindow($0) })
         .onChange(of: store.agentId) { equipping = nil }
     }
 
@@ -54,12 +57,12 @@ struct MenuView: View {
         cast
         if let error = store.error { ErrorBox(message: error) { store.error = nil }.padding(.horizontal, 12).padding(.top, 12) }
         if let agent = store.agent {
-            PublishBar(store: store, agent: agent, small: true).padding(.top, 12)
+            PublishBar(store: store, record: agent, small: true).padding(.top, 12)
             if let equipping {
                 EquipChooser(store: store, agent: agent, equipping: equipping) { self.equipping = nil }
             } else {
                 VStack(spacing: 12) {
-                    if let roster = store.roster { RosterNotice(store: store, agent: agent, roster: roster) }
+                    if agent.status == .published, let roster = store.roster { RosterNotice(store: store, roster: roster) }
                     CharacterView(store: store, agent: agent, width: Self.width - 24, small: true) { equipping = $0 }
                     section("Models") { ModelLadder(store: store, agent: agent) { equipping = $0 } }.box()
                     section("Skills") { CarriedList(store: store, agent: agent, slot: .skills, details: false) { equipping = $0 } }.box()
@@ -115,7 +118,6 @@ struct MenuView: View {
     private func choose(_ id: String) {
         Typing.shared.commitAll()
         store.agentId = id
-        Task { await store.loadDetails() }
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {

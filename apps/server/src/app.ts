@@ -19,7 +19,7 @@ type Env = { Variables: { key: ApiKeyInfo } };
  * Read keys may only GET.
  *
  *   GET  /api/me
- *   GET  /api/records/:kind[?all=1]
+ *   GET  /api/records/:kind[?all=1][&drafts=1]      all: archived too; drafts: each with its draft
  *   GET  /api/records/:kind/:id
  *   PUT  /api/records/:kind/:id                     save the draft (body: the record)
  *   POST /api/records/:kind/:id/publish             { note? }
@@ -65,7 +65,8 @@ export function createApp({ store, webDist }: AppDeps) {
 
   api.get("/records/:kind", async (c) => {
     const kind = kindParam(c);
-    return c.json(await records.list(kind, { includeArchived: c.req.query("all") === "1" }));
+    const options = { includeArchived: c.req.query("all") === "1" };
+    return c.json(c.req.query("drafts") === "1" ? await records.listDrafts(kind, options) : await records.list(kind, options));
   });
 
   api.get("/records/:kind/:id", async (c) => {

@@ -75,7 +75,7 @@ packages/render   adapters: roster/agent -> files or a manifest for each target
 apps/server       Hono REST API; serves the web app
 apps/web          roster, agent, loadout editor, library, models, version diffs
 apps/cli          `agent-pack` rewritten in TS; talks to the server API
-apps/mac          SwiftUI client of the same API: character screen, menu bar strip
+apps/mac          SwiftUI client of the same API, with a menu bar strip
 ```
 
 ### Database
@@ -205,21 +205,25 @@ drop it with a warning, never silently.
   offline with `--from`). The hum side landed on
   2026-12-28 (walrus-digital-co/hum#7, `docs/agents.md` there).
 
-- **Phase 5, first slice done:** `apps/mac`, a Swift package that
-  `scripts/build-app.sh` wraps into an app. It has the character screen (name,
-  mission, role, tools, skills, context, models, effort, publish) and a menu bar
-  strip with the same controls. `packages/cast` holds the art both apps draw.
+- **Phase 5, done:** `apps/mac`, a Swift package that `scripts/build-app.sh`
+  wraps into an app. It covers what the web app does: rosters, agents, the
+  library, models, creating, publishing, changes, history and archiving. A menu
+  bar strip has a small version of the character screen. `packages/cast` holds
+  the art both apps draw.
   - An edit is applied to the server's latest draft just before saving, so an
-    edit made elsewhere to another field survives.
-  - After an agent is published, the app offers to republish the roster that
-    still runs the old version. If that roster has unpublished edits of its
-    own it links to the web app instead, because it can't show them.
+    edit made elsewhere to another field survives. List items are found by their
+    text, not their position, for the same reason.
+  - It loads everything at once with `GET /api/records/:kind?all=1&drafts=1`,
+    so it needs a server at least as new as itself.
+  - After an agent is published, the app offers to republish each roster that
+    still runs the old version. If a roster has unpublished edits of its own it
+    opens that roster instead, so they can be checked first.
+  - Text that can't be saved, such as broken JSON, blocks leaving the page and
+    publishing until it's fixed or put back.
   - `swift test` in `apps/mac` covers the client and records. With
-    `AGENT_PACK_TEST_URL` and `AGENT_PACK_TEST_TOKEN` it also edits and
+    `AGENT_PACK_TEST_URL` and `AGENT_PACK_TEST_TOKEN` it also creates, edits and
     publishes on a real server: use a copy of the database.
-  - Still in the web app only: scope, handoffs, instructions, history, targets,
-    the library, and creating or changing rosters. The app is signed for this
-    Mac only and doesn't update itself.
+  - The app is signed for the Mac that builds it and doesn't update itself.
 
 Known gaps: the CLI now depends on the
 private `@agent-pack/schema` and `@agent-pack/store` packages, which pulls

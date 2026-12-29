@@ -94,6 +94,15 @@ export class RecordStore {
     return rows.map((row) => summarize(kind, row));
   }
 
+  /** The same list with each record's draft, for clients that show many at once. */
+  async listDrafts<K extends Kind>(kind: K, options: { includeArchived?: boolean } = {}): Promise<WorkingRecord<K>[]> {
+    const rows = await this.db.record.findMany({
+      where: { kind, ...(options.includeArchived ? {} : { archivedAt: null }) },
+      orderBy: { id: "asc" },
+    });
+    return rows.map((row) => ({ ...summarize(kind, row), kind, draft: parseRecord(kind, row.draft) }));
+  }
+
   async get<K extends Kind>(kind: K, id: string): Promise<WorkingRecord<K> | null> {
     const row = await this.db.record.findUnique({ where: { kind_id: { kind, id } } });
     if (!row) return null;

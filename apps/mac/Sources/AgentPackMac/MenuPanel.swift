@@ -11,7 +11,7 @@ final class MenuPanel: NSObject, NSWindowDelegate {
     private let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private var clicks: Any?
 
-    init(store: RosterStore, openWindow: @escaping () -> Void) {
+    init(store: RosterStore, openWindow: @escaping (Key?) -> Void) {
         self.store = store
         super.init()
         item.button?.image = Self.icon
@@ -21,7 +21,7 @@ final class MenuPanel: NSObject, NSWindowDelegate {
         item.button?.sendAction(on: .leftMouseDown)
 
         let content = Fitted(resized: { [weak self] in self?.fit($0) }) {
-            MenuView(store: store, openWindow: { [weak self] in self?.close(); openWindow() })
+            MenuView(store: store, openWindow: { [weak self] key in self?.close(); openWindow(key) })
         }
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []

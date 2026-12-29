@@ -415,8 +415,9 @@ Open http://127.0.0.1:8790 and sign in with the key to browse rosters and
 change loadouts. For web development with hot reload, run `npm run dev:web` as
 well and open http://127.0.0.1:5180 (it proxies `/api` to the server).
 
-On a Mac, there's also a native app: the character screen in a window, and a strip in
+On a Mac, there's also a native app. It does everything the web app does, and adds a strip in
 the menu bar for changing a loadout quickly. It needs Xcode and shares its login with the CLI.
+Update the server along with it: it uses the newest API.
 
 ```bash
 apps/mac/scripts/build-app.sh --install   # builds, copies to /Applications and opens it
@@ -467,7 +468,7 @@ Monorepo packages:
 - `packages/store` -> Prisma/Postgres store: drafts, versions, roster resolution, API keys
 - `apps/server` -> Hono roster API, admin script, serves the web app
 - `apps/web` -> React web app: rosters, agent sheets with loadout editing, library, models
-- `apps/mac` -> SwiftUI Mac app: character screen and menu bar strip
+- `apps/mac` -> SwiftUI Mac app: rosters, agents, library and models, and a menu bar strip
 
 ## Status
 

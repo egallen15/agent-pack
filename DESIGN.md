@@ -282,6 +282,10 @@ rules, so no system glass, sidebars, rounded controls or blue focus glow.
   yellow while that agent has unpublished changes and ink when it's chosen.
 - The character there is 144px with 66px slots. It has the same parts as the window, smaller.
 - A window opens with nothing focused, so a stray key can't rewrite an agent.
+- The sidebar lists each roster with its cast under it, then every kind of record. The chosen
+  row is ink.
+- The page answers at the bottom right, in a paper box that goes away by itself. Errors stay at
+  the top until they're dismissed.
 
 ### Motion
 

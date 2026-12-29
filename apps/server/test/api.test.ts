@@ -68,6 +68,10 @@ test("draft, publish, versions and errors", async () => {
   assert.deepEqual(r.body.data.loadout.skills, [{ id: "ap-do", version: 1 }]);
   assert.equal(r.body.publishedBy, "test-cli");
 
+  r = await call("GET", "/api/records/skills?drafts=1");
+  assert.deepEqual(r.body.map((s: any) => [s.id, s.latestVersion, s.draft.body]), [["ap-do", 1, "# do"]]);
+  assert.equal((await call("GET", "/api/records/skills")).body[0].draft, undefined);
+
   r = await call("GET", "/api/records/skills/ap-do/versions");
   assert.deepEqual(r.body.map((v: any) => [v.version, v.note]), [[1, "first"]]);
 
