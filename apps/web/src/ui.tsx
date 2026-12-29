@@ -5,14 +5,14 @@ import { api, ApiError, type PublishedVersion, type RecordSummary, type VersionI
 
 // ---- Toasts ---------------------------------------------------------------------------------
 
-const ToastContext = createContext<(message: string) => void>(() => {});
+const ToastContext = createContext<(message: string, kind?: "published") => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; kind?: "published" | undefined } | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const show = useCallback((text: string) => {
-    setMessage(text);
+  const show = useCallback((text: string, kind?: "published") => {
+    setMessage({ text, kind });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setMessage(null), 2600);
   }, []);
@@ -20,8 +20,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {message && (
-        <div className="toast" role="status">
-          {message}
+        <div className={`toast ${message.kind ?? ""}`} role="status">
+          {message.text}
         </div>
       )}
     </ToastContext.Provider>
@@ -102,7 +102,8 @@ export function useRecord<K extends Kind>(kind: K, id: string) {
     async (note?: string) => {
       try {
         const result = await api.publish(kind, id, note);
-        toast(result.created ? `Published v${result.version}` : `No changes since v${result.version}`);
+        if (result.created) toast(`Published v${result.version}`, "published");
+        else toast(`No changes since v${result.version}`);
         await load();
         changed();
       } catch (err) {
@@ -118,7 +119,7 @@ export function useRecord<K extends Kind>(kind: K, id: string) {
 // ---- Status and publishing --------------------------------------------------------------------
 
 export function Status({ record }: { record: Pick<RecordSummary, "latestVersion" | "dirty" | "archived"> }) {
-  if (record.archived) return <span className="status">Archived</span>;
+  if (record.archived) return <span className="status archived">Archived</span>;
   if (record.latestVersion === null) return <span className="status new">Never published</span>;
   if (record.dirty) return <span className="status draft">Unpublished changes</span>;
   return <span className="status published">Published</span>;
@@ -246,7 +247,7 @@ export function ListEdit({
               />
               {!disabled && (
                 <button className="icon-btn" aria-label={`Remove "${item}"`} onClick={() => onChange(items.filter((_, j) => j !== i))}>
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               )}
             </li>
@@ -278,6 +279,8 @@ export interface PickItem {
   id: string;
   label: string;
   sub?: string;
+  /** Drawn before the label, e.g. an agent's sprite. */
+  art?: ReactNode;
 }
 
 /** Search a list and pick one. Enter picks the highlighted item; Escape closes. */
@@ -334,10 +337,11 @@ export function Picker({
             {options.map((item, i) => (
               <li key={item.id}>
                 <button data-active={i === active} onMouseEnter={() => setActive(i)} onClick={() => onPick(item.id)}>
+                  {item.art}
                   <span>
                     {item.label} {item.label !== item.id && <span className="id">{item.id}</span>}
+                    {item.sub && <small>{item.sub}</small>}
                   </span>
-                  {item.sub && <small>{item.sub}</small>}
                 </button>
               </li>
             ))}
