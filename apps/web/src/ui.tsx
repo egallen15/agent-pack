@@ -140,7 +140,7 @@ export function PublishBar({ record, onPublish, canWrite }: { record: RecordSumm
     <div className="publish-bar">
       <span>
         <strong>{first ? "Not published yet." : "Unpublished changes."}</strong>{" "}
-        {first ? "Rosters and hum only see published versions." : `Everything still runs v${record.latestVersion}.`}
+        {first ? "Teams and hum only see published versions." : `Everything still runs v${record.latestVersion}.`}
       </span>
       <input
         className="input"
@@ -290,6 +290,7 @@ export function Picker({
   onPick,
   onClose,
   allowCustom,
+  customNote,
 }: {
   title: string;
   items: PickItem[];
@@ -297,18 +298,30 @@ export function Picker({
   onClose: () => void;
   /** Lets you pick text that isn't in the list (e.g. a model ref). Returns an error or null. */
   allowCustom?: (text: string) => string | null;
+  /** Says something under text that was typed rather than chosen. */
+  customNote?: (text: string) => string;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? items.filter((i) => `${i.id} ${i.label} ${i.sub ?? ""}`.toLowerCase().includes(q)) : items;
+    // Every word has to appear, in any order.
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return items.filter((i) => {
+      const text = `${i.id} ${i.label} ${i.sub ?? ""}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
   }, [items, query]);
   const customError = allowCustom && query.trim() ? allowCustom(query.trim()) : null;
   const custom = allowCustom && query.trim() && !filtered.some((i) => i.id === query.trim()) && !customError ? query.trim() : null;
-  const options: PickItem[] = custom ? [...filtered, { id: custom, label: custom, sub: "Use this model ref" }] : filtered;
+  const options: PickItem[] = custom ? [...filtered, { id: custom, label: custom, sub: customNote?.(custom) ?? "Use this" }] : filtered;
+
+  const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    // In braces because newer browsers return a promise here, which React would take for a cleanup function.
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -333,7 +346,7 @@ export function Picker({
         {options.length === 0 ? (
           <p className="none">{customError ?? (items.length ? "Nothing matches." : "Nothing left to add.")}</p>
         ) : (
-          <ul>
+          <ul ref={list}>
             {options.map((item, i) => (
               <li key={item.id}>
                 <button data-active={i === active} onMouseEnter={() => setActive(i)} onClick={() => onPick(item.id)}>

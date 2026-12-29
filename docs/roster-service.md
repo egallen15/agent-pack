@@ -272,6 +272,11 @@ Postgres, for https://agent-pack.com.
 - 2026-12-29: the web app itself lives at agent-pack.com; a public landing page can
   come later.
 - 2026-12-29: the Mac app is native SwiftUI, drawn in the DESIGN.md comic style.
+- 2026-12-29: people see **teams**, not rosters, in the apps, the CLI and server messages. The record kind,
+  API paths, manifest and rendered files keep `roster`, because hum and written repos depend on it.
+- 2026-12-29: the model picker lists models from models.dev (`GET /api/catalog/models`, cached on
+  the server). The list only helps with choosing: agents still store a plain ref, and the manifest takes
+  names and prices only from the Models page, so an outside change never alters a digest.
 
 ## Open questions
 

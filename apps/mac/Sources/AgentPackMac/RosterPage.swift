@@ -10,7 +10,7 @@ struct RosterPage: View {
 
     var body: some View {
         RecordPage(store: store, record: roster) {
-            InlineField(label: "What this roster is for", value: roster.draft.summary, placeholder: store.canWrite ? "What is this team for?" : "", font: .letter()) { text in store.edit(roster) { $0.summary = text } }
+            InlineField(label: "What this team is for", value: roster.draft.summary, placeholder: store.canWrite ? "What is this team for?" : "", font: .letter()) { text in store.edit(roster) { $0.summary = text } }
                 .frame(maxWidth: 630, alignment: .leading)
         } content: { _ in
             if roster.status == .published { RosterNotice(store: store, roster: roster) }
@@ -25,9 +25,9 @@ struct RosterPage: View {
             if adding {
                 Over(close: { adding = false }) {
                     let have = Set(roster.draft.members.map(\.id))
-                    Chooser(title: "Add an agent to this roster", choices: store.agents.filter { !have.contains($0.id) }.map {
-                        Choice(id: $0.id, name: $0.draft.name, detail: $0.latestVersion == nil ? "Never published: publish it before this roster" : $0.draft.role, sprite: $0.id)
-                    }, none: "Every agent is already in this roster.", pick: { id in
+                    Chooser(title: "Add an agent to this team", choices: store.agents.filter { !have.contains($0.id) }.map {
+                        Choice(id: $0.id, name: $0.draft.name, detail: $0.latestVersion == nil ? "Never published: publish it before this team" : $0.draft.role, sprite: $0.id)
+                    }, none: "Every agent is already in this team.", pick: { id in
                         store.edit(roster) { $0.add(id) }
                         adding = false
                     }, close: { adding = false })
@@ -102,7 +102,7 @@ struct AgentPanel: View {
                     } else { Text("No model").font(.letter(14)).foregroundStyle(Ink.soft) }
                 }
                 Spacer(minLength: 0)
-                if let remove { IconButton(mark: .remove, label: "Remove \(agent?.draft.name ?? id) from this roster", action: remove) }
+                if let remove { IconButton(mark: .remove, label: "Remove \(agent?.draft.name ?? id) from this team", action: remove) }
             }
             .frame(minHeight: 27)
         }

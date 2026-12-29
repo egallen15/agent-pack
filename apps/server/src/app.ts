@@ -2,12 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { KINDS, manifestJsonSchema, RecordValidationError, type Kind, type Model } from "@agent-pack/schema";
+import { kindLabel, KINDS, manifestJsonSchema, RecordValidationError, type Kind, type Model } from "@agent-pack/schema";
 import { buildManifest } from "@agent-pack/render";
 import { InvalidIdError, NotFoundError, PublishError, type ApiKeyInfo, type Store } from "@agent-pack/store";
+import { createCatalog, type LoadCatalog } from "./catalog.ts";
 
 export interface AppDeps {
   store: Store;
+  /** The models people can pick from. Tests pass their own, so they never reach the network. */
+  catalog?: LoadCatalog;
   /** Built web app to serve at /, if present. */
   webDist?: string;
 }
@@ -29,9 +32,10 @@ type Env = { Variables: { key: ApiKeyInfo } };
  *   GET  /api/records/:kind/:id/used-by
  *   GET  /api/rosters/:id/resolve[?version=N]
  *   GET  /api/rosters/:id/manifest[?version=N]      what hum runs; ETag is the manifest digest
+ *   GET  /api/catalog/models                        models to choose from: { models, providers }
  *   GET  /api/manifest.schema.json                  JSON Schema for the manifest
  */
-export function createApp({ store, webDist }: AppDeps) {
+export function createApp({ store, webDist, catalog = createCatalog() }: AppDeps) {
   const app = new Hono<Env>();
   const { records, keys } = store;
 
@@ -72,7 +76,7 @@ export function createApp({ store, webDist }: AppDeps) {
   api.get("/records/:kind/:id", async (c) => {
     const kind = kindParam(c);
     const record = await records.get(kind, c.req.param("id"));
-    return record ? c.json(record) : notFound(c, `${kind} "${c.req.param("id")}" not found`);
+    return record ? c.json(record) : notFound(c, `${kindLabel(kind)} "${c.req.param("id")}" not found`);
   });
 
   api.put("/records/:kind/:id", async (c) => {
@@ -108,7 +112,7 @@ export function createApp({ store, webDist }: AppDeps) {
     const version = raw === "latest" ? undefined : positiveInt(raw);
     if (raw !== "latest" && version === undefined) return c.json({ error: "version must be a number or latest" }, 400);
     const found = await records.getVersion(kind, c.req.param("id"), version);
-    return found ? c.json(found) : notFound(c, `${kind} "${c.req.param("id")}" version ${raw} not found`);
+    return found ? c.json(found) : notFound(c, `${kindLabel(kind)} "${c.req.param("id")}" version ${raw} not found`);
   });
 
   api.get("/records/:kind/:id/used-by", async (c) => {
@@ -139,6 +143,8 @@ export function createApp({ store, webDist }: AppDeps) {
     if (c.req.header("If-None-Match") === etag) return c.body(null, 304);
     return c.json(manifest);
   });
+
+  api.get("/catalog/models", async (c) => c.json(await catalog()));
 
   api.get("/manifest.schema.json", (c) => c.json(manifestJsonSchema() as object));
 

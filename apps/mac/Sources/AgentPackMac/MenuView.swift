@@ -14,7 +14,7 @@ struct MenuView: View {
             switch store.phase {
             case .signedOut:
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Sign in to see your roster").font(.title(18))
+                    Text("Sign in to see your team").font(.title(18))
                     if let error = store.error { ErrorBox(message: error) }
                     Button("Sign in") { openWindow(nil) }.buttonStyle(ComicButton(primary: true))
                 }
@@ -25,7 +25,7 @@ struct MenuView: View {
                     if let error = store.error {
                         ErrorBox(message: error)
                         Button("Reload") { Task { await store.reload() } }.buttonStyle(ComicButton(primary: true))
-                    } else { Text("Opening your roster").font(.letter(16, 600)) }
+                    } else { Text("Opening your team").font(.letter(16, 600)) }
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,7 +79,7 @@ struct MenuView: View {
             if let version = store.roster?.latestVersion { Text("v\(version)").font(.pixel) }
             Spacer()
             if store.rosters.count > 1 {
-                Menu("Switch roster") {
+                Menu("Switch team") {
                     ForEach(store.rosters) { roster in
                         Button(roster.draft.name) {
                             store.rosterId = roster.id

@@ -7,6 +7,7 @@ import { useCanWrite } from "../App.tsx";
 import { AgentPanel, Balloon, Masthead, Ref } from "../cast.tsx";
 import { Item, Sprite, lookOf, type ItemKind } from "../sprites.tsx";
 import { DraftDiff, ErrorNote, History, ListEdit, Picker, PublishBar, SaveOnBlur, plural, useLoad, useRecord, type PickItem } from "../ui.tsx";
+import { modelChoices, modelWarning, tokens, typedModelNote, useCatalog } from "../models.ts";
 import { NewRecord } from "./Library.tsx";
 
 export function AgentList() {
@@ -54,7 +55,6 @@ interface GearDetails {
   skill: Record<string, Skill>;
 }
 
-const tokens = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : `${Math.round(n / 1000)}k`);
 
 const TOOL_KINDS: Record<Tool["kind"], { label: string; item: ItemKind }> = {
   mcp: { label: "MCP server", item: "mcp" },
@@ -129,6 +129,7 @@ export function AgentSheet({ id }: { id: string }) {
     return { skill, context, tool, model, agent } as Record<"skill" | "context" | "tool" | "model" | "agent", RecordSummary[]>;
   }, []);
   const modelDetails = useLoad(() => Promise.all((library.data?.model ?? []).map((m) => api.get("model", m.id))), [library.data?.model.length]);
+  const catalog = useCatalog();
   const usedBy = useLoad(() => api.usedBy("agent", id), [id]);
   // Descriptions and tool kinds, which the library lists don't carry.
   const toolIds = record?.draft.loadout.tools.map((t) => t.id) ?? [];
@@ -149,7 +150,8 @@ export function AgentSheet({ id }: { id: string }) {
   const update = (patch: Partial<Agent>) => void save({ ...agent, ...patch });
   const setLoadout = (patch: Partial<Loadout>) => update({ loadout: { ...agent.loadout, ...patch } });
   const nameOf = (kind: keyof NonNullable<typeof library.data>, refId: string) => library.data?.[kind].find((r) => r.id === refId)?.name;
-  const modelInfo = (ref: string) => modelDetails.data?.find((m) => m.draft.ref === ref)?.draft;
+  const ownModels = (modelDetails.data ?? []).map((m) => m.draft);
+  const modelInfo = (ref: string) => ownModels.find((m) => m.ref === ref) ?? catalog.models.find((m) => m.ref === ref);
 
   const firstModel = agent.loadout.models[0];
   const contextTokens = firstModel ? modelInfo(firstModel)?.contextTokens : undefined;
@@ -163,11 +165,7 @@ export function AgentSheet({ id }: { id: string }) {
   ];
 
   const pickerItems = (kind: SlotKind | "model" | "handoff"): PickItem[] => {
-    if (kind === "model") {
-      return (modelDetails.data ?? [])
-        .filter((m) => !agent.loadout.models.includes(m.draft.ref))
-        .map((m) => ({ id: m.draft.ref, label: m.draft.name, ...(m.draft.strengths.length ? { sub: m.draft.strengths.join(", ") } : {}) }));
-    }
+    if (kind === "model") return modelChoices(ownModels, catalog, agent.loadout.models);
     if (kind === "handoff") {
       return (library.data?.agent ?? []).filter((a) => a.id !== id && !agent.handsOffTo.includes(a.id)).map((a) => ({ id: a.id, label: a.name, art: <span className={`stage-${lookOf(a.id).stage}`}><Sprite id={a.id} scale={3} /></span> }));
     }
@@ -342,12 +340,14 @@ export function AgentSheet({ id }: { id: string }) {
               <ol className={`ladder${[2, 3].includes(agent.loadout.models.length) ? " stairs" : ""}`}>
                 {agent.loadout.models.map((ref, i) => {
                   const info = modelInfo(ref);
+                  const warning = modelWarning(ref, ownModels, catalog);
                   return (
                     <li className="rung" key={ref} style={{ "--step": i } as CSSProperties}>
                       <span className="step">{i + 1}</span>
                       <span>
                         <Ref value={ref} />
                         {info && <small>{info.name}{info.contextTokens ? `, ${tokens(info.contextTokens)} context` : ""}</small>}
+                        {warning && <small className="rung-warning">{warning}</small>}
                       </span>
                       {canWrite && (
                         <span className="rung-actions">
@@ -488,7 +488,7 @@ export function AgentSheet({ id }: { id: string }) {
         <Picker
           title={
             picking === "model"
-              ? "Add a model, or type a ref like anthropic:claude-sonnet-5-5"
+              ? "Search models, or type a ref like ollama:qwen3-coder:30b"
               : picking === "handoff"
                 ? "Hand off to which agent?"
                 : `Equip a ${SLOT_LABELS[picking].noun}`
@@ -500,6 +500,7 @@ export function AgentSheet({ id }: { id: string }) {
             ? {
                 allowCustom: (text: string) =>
                   agent.loadout.models.includes(text) ? "Already on the ladder." : ModelRef.safeParse(text).success ? null : "Model refs look like provider:model, for example ollama:qwen3-coder:30b.",
+                customNote: (text: string) => typedModelNote(text, ownModels, catalog),
               }
             : {})}
         />
@@ -512,17 +513,17 @@ export function AgentSheet({ id }: { id: string }) {
         </section>
       )}
       <section className="section">
-        <h2>In rosters</h2>
+        <h2>In teams</h2>
         {usedBy.data?.length ? (
           <div className="chips">
             {usedBy.data.map((r) => (
-              <a className="chip" key={r.id} href={href("rosters", r.id)}>
+              <a className="chip" key={r.id} href={href("teams", r.id)}>
                 {r.id}
               </a>
             ))}
           </div>
         ) : (
-          <p className="slot-empty">Not in any roster yet.</p>
+          <p className="slot-empty">Not in any team yet.</p>
         )}
       </section>
       <section className="section">

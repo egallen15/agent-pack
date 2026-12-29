@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
-import { KINDS, parseKind, type Kind, type Loadout } from "@agent-pack/schema";
+import { KINDS, kindLabel, parseKind, type Kind, type Loadout } from "@agent-pack/schema";
 import { ApiClient, clearConnection, loadConnection, saveConnection, type RecordSummary } from "./client.js";
 
 /** Roster commands. They talk to the roster API; `agent-pack login <url> <key>` connects. */
@@ -72,7 +72,7 @@ export async function runRosterCommand(command: string, argv: string[]): Promise
   if (command === "manifest" && args.flags.has("from")) return manifest(null, args);
   const connection = loadConnection();
   if (!connection) {
-    throw new Error("Not connected to a roster server. Run: agent-pack login <url> <key>");
+    throw new Error("Not connected to a server. Run: agent-pack login <url> <key>");
   }
   await dispatch(new ApiClient(connection), command, args);
 }
@@ -106,10 +106,10 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       const rows: RecordSummary[] = [];
       for (const kind of kinds) rows.push(...(await records.list(kind, { includeArchived: flags.has("all") })));
       if (json) return print(rows);
-      if (rows.length === 0) return console.log(raw ? `No ${parseKind(raw)} records.` : "The roster database is empty. Try: agent-pack import --packs --publish");
+      if (rows.length === 0) return console.log(raw ? `No ${kindLabel(parseKind(raw))} records.` : "The database is empty. Try: agent-pack import --packs --publish");
       table(
         ["kind", "id", "name", "version", "status"],
-        rows.map((r) => [r.kind, r.id, r.name, r.latestVersion === null ? "-" : `v${r.latestVersion}`, status(r)]),
+        rows.map((r) => [kindLabel(r.kind), r.id, r.name, r.latestVersion === null ? "-" : `v${r.latestVersion}`, status(r)]),
       );
       return;
     }
@@ -119,13 +119,13 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       const version = intFlag(flags, "version");
       if (version !== undefined || flags.has("published")) {
         const found = await records.getVersion(kind, id, version);
-        if (!found) throw new Error(`${kind} "${id}" has no ${version === undefined ? "published version" : `version ${version}`}`);
-        return json ? print(found) : console.log(`# ${kind} ${id} v${found.version}\n${YAML.stringify(found.data)}`);
+        if (!found) throw new Error(`${kindLabel(kind)} "${id}" has no ${version === undefined ? "published version" : `version ${version}`}`);
+        return json ? print(found) : console.log(`# ${kindLabel(kind)} ${id} v${found.version}\n${YAML.stringify(found.data)}`);
       }
       const record = await records.get(kind, id);
-      if (!record) throw new Error(`${kind} "${id}" not found`);
+      if (!record) throw new Error(`${kindLabel(kind)} "${id}" not found`);
       if (json) return print(record);
-      console.log(`# ${kind} ${id} (draft; ${status(record)}${record.latestVersion ? `, latest v${record.latestVersion}` : ""})`);
+      console.log(`# ${kindLabel(kind)} ${id} (draft; ${status(record)}${record.latestVersion ? `, latest v${record.latestVersion}` : ""})`);
       console.log(YAML.stringify(record.draft));
       return;
     }
@@ -134,7 +134,7 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       const [kind, id] = kindAndId();
       const rows = await records.history(kind, id);
       if (json) return print(rows);
-      if (rows.length === 0) return console.log(`${kind} "${id}" has not been published.`);
+      if (rows.length === 0) return console.log(`${kindLabel(kind)} "${id}" has not been published.`);
       table(
         ["version", "published", "by", "note"],
         rows.map((r) => [`v${r.version}`, r.createdAt.slice(0, 16).replace("T", " "), r.publishedBy ?? "", r.note ?? ""]),
@@ -149,7 +149,7 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       if (!source) throw new UsageError("Usage: agent-pack put <kind> <id> <file.yaml|->");
       const text = source === "-" ? fs.readFileSync(0, "utf8") : fs.readFileSync(source, "utf8");
       const saved = await records.saveDraft(kind, id, YAML.parse(text));
-      console.log(`Saved draft ${kind} ${id} (${status(saved)}).`);
+      console.log(`Saved draft ${kindLabel(kind)} ${id} (${status(saved)}).`);
       if (flags.has("publish")) await publishAndReport(records, kind, id, flags);
       return;
     }
@@ -164,7 +164,7 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       const result = spawnSync(editor, [file], { stdio: "inherit", shell: true });
       if (result.status !== 0) throw new Error(`${editor} exited with ${result.status}; nothing saved.`);
       const saved = await records.saveDraft(kind, id, YAML.parse(fs.readFileSync(file, "utf8")));
-      console.log(`Saved draft ${kind} ${id} (${status(saved)}).`);
+      console.log(`Saved draft ${kindLabel(kind)} ${id} (${status(saved)}).`);
       return;
     }
 
@@ -195,7 +195,7 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
     case "unarchive": {
       const [kind, id] = kindAndId();
       await records.setArchived(kind, id, command === "archive");
-      console.log(`${command === "archive" ? "Archived" : "Restored"} ${kind} ${id}.`);
+      console.log(`${command === "archive" ? "Archived" : "Restored"} ${kindLabel(kind)} ${id}.`);
       return;
     }
 
@@ -203,17 +203,17 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
       const [kind, id] = kindAndId();
       const rows = await records.usedBy(kind, id);
       if (json) return print(rows);
-      if (rows.length === 0) return console.log(`Nothing uses ${kind} ${id}.`);
-      for (const r of rows) console.log(`- ${r.kind} ${r.id}`);
+      if (rows.length === 0) return console.log(`Nothing uses ${kindLabel(kind)} ${id}.`);
+      for (const r of rows) console.log(`- ${kindLabel(r.kind)} ${r.id}`);
       return;
     }
 
     case "resolve": {
       const id = positionals[0];
-      if (!id) throw new UsageError("Usage: agent-pack resolve <roster> [--version=N]");
+      if (!id) throw new UsageError("Usage: agent-pack resolve <team> [--version=N]");
       const roster = await records.resolveRoster(id, intFlag(flags, "version"));
       if (json) return print(roster);
-      console.log(`${roster.data.name} (roster ${roster.id} v${roster.version})`);
+      console.log(`${roster.data.name} (team ${roster.id} v${roster.version})`);
       for (const agent of roster.agents) {
         console.log(`\n${agent.name}  agent ${agent.id} v${agent.version}${agent.data.mission ? ` - ${agent.data.mission}` : ""}`);
         const pins = (items: { id: string; version: number }[]) => items.map((i) => `${i.id}@${i.version}`).join(", ") || "-";
@@ -256,7 +256,7 @@ async function dispatch(records: ApiClient, command: string, { positionals, flag
     case "export": {
       const { exportToFolder } = await import("@agent-pack/files");
       const dir = positionals[0];
-      if (!dir) throw new UsageError("Usage: agent-pack export <folder> [--kind=agent,roster]");
+      if (!dir) throw new UsageError("Usage: agent-pack export <folder> [--kind=agent,team]");
       const kindFlag = stringFlag(flags, "kind");
       const kinds = kindFlag ? kindFlag.split(",").map(parseKind) : undefined;
       const written = await exportToFolder(records, path.resolve(dir), kinds);
@@ -276,7 +276,7 @@ const STATUS_LABELS: Record<string, string> = {
   overwritten: "overwritten",
   "deleted-locally": "left deleted",
   removed: "removed",
-  "orphan-kept": "kept (edited here, no longer in the roster)",
+  "orphan-kept": "kept (edited here, no longer in the team)",
 };
 
 /** Render a roster for one or more targets and write it into a repo. `--from` works offline. */
@@ -285,7 +285,7 @@ async function apply(records: ApiClient | null, { positionals, flags }: Parsed):
   const id = positionals[0];
   if (!id) {
     throw new UsageError(
-      "Usage: agent-pack apply <roster> [--target=claude-code,codex,copilot] [--to=<repo>] [--version=N] [--from=<folder>] [--dry-run|--check] [--force]",
+      "Usage: agent-pack apply <team> [--target=claude-code,codex,copilot] [--to=<repo>] [--version=N] [--from=<folder>] [--dry-run|--check] [--force]",
     );
   }
   const targets = (stringFlag(flags, "target") ?? "claude-code").split(",").map((t) => t.trim()).filter(Boolean);
@@ -321,7 +321,7 @@ async function apply(records: ApiClient | null, { positionals, flags }: Parsed):
     console.log(`${dryRun ? "Would apply" : "Applied"} ${roster.id}${version} for ${report.target} to ${repo}`);
     const shown = report.actions.filter((a) => a.status !== "unchanged");
     for (const a of shown) {
-      console.log(`  ${(STATUS_LABELS[a.status] ?? a.status).padEnd(19)} ${a.path}${a.conflictFile ? `  (roster's version: ${a.conflictFile})` : ""}`);
+      console.log(`  ${(STATUS_LABELS[a.status] ?? a.status).padEnd(19)} ${a.path}${a.conflictFile ? `  (team's version: ${a.conflictFile})` : ""}`);
     }
     const unchanged = report.actions.length - shown.length;
     if (unchanged) console.log(`  ${unchanged} file(s) unchanged`);
@@ -330,12 +330,12 @@ async function apply(records: ApiClient | null, { positionals, flags }: Parsed):
   }
   if (conflicts) {
     console.log(
-      `\n${conflicts} conflict(s): the repo's file was left alone${dryRun ? "" : ", with the roster's version saved at the path shown"}. Merge by hand, or rerun with --force to take the roster's version.`,
+      `\n${conflicts} conflict(s): the repo's file was left alone${dryRun ? "" : ", with the team's version saved at the path shown"}. Merge by hand, or rerun with --force to take the team's version.`,
     );
     process.exitCode = 1;
   }
   if (check && reports.some((r) => !r.clean)) {
-    console.log("\nThe repo is out of date with the roster. Run without --check to apply.");
+    console.log("\nThe repo is out of date with the team. Run without --check to apply.");
     process.exitCode = 1;
   }
 }
@@ -343,7 +343,7 @@ async function apply(records: ApiClient | null, { positionals, flags }: Parsed):
 /** Print (or write) the manifest hum reads for a roster. `--from` builds it from an exported folder. */
 async function manifest(records: ApiClient | null, { positionals, flags }: Parsed): Promise<void> {
   const id = positionals[0];
-  if (!id) throw new UsageError("Usage: agent-pack manifest <roster> [--version=N] [--from=<folder>] [--out=<file>]");
+  if (!id) throw new UsageError("Usage: agent-pack manifest <team> [--version=N] [--from=<folder>] [--out=<file>]");
   let result;
   const from = stringFlag(flags, "from");
   if (from) {
@@ -368,7 +368,7 @@ async function manifest(records: ApiClient | null, { positionals, flags }: Parse
 async function publishAndReport(records: ApiClient, kind: Kind, id: string, flags: Parsed["flags"]): Promise<void> {
   const note = stringFlag(flags, "note");
   const result = await records.publish(kind, id, note ? { note } : {});
-  console.log(result.created ? `Published ${kind} ${id} v${result.version}.` : `${kind} ${id} is unchanged since v${result.version}.`);
+  console.log(result.created ? `Published ${kindLabel(kind)} ${id} v${result.version}.` : `${kindLabel(kind)} ${id} is unchanged since v${result.version}.`);
 }
 
 /** --add-skill, --remove-skill, --add-context, --remove-context, --add-tool, --remove-tool, --models, --add-model, --remove-model */
@@ -481,9 +481,9 @@ function table(headers: string[], rows: string[][]): void {
 }
 
 export function printRosterHelp(): void {
-  console.log(`Roster commands (connect first with: agent-pack login <url> <key>):
+  console.log(`Team commands (connect first with: agent-pack login <url> <key>):
   agent-pack login <url> <key> | logout | whoami
-  agent-pack ls [kind] [--all] [--json]            list skills, context, tools, models, agents, rosters
+  agent-pack ls [kind] [--all] [--json]            list skills, context, tools, models, agents, teams
   agent-pack show <kind> <id> [--version=N]        the draft, or a published version
   agent-pack history <kind> <id>                   published versions
   agent-pack edit <kind> <id>                      edit the draft as YAML in $EDITOR (creates it if new)
@@ -492,20 +492,20 @@ export function printRosterHelp(): void {
   agent-pack loadout <agent> [flags] [--publish]   show or change an agent's loadout:
       --add-skill=a,b --remove-skill=a  --add-context=.. --remove-context=..
       --add-tool=.. --remove-tool=..    --models=ref,ref --add-model=ref --remove-model=ref
-  agent-pack resolve <roster> [--version=N]        a roster with every pinned skill, doc, tool and model
+  agent-pack resolve <team> [--version=N]          a team with every pinned skill, doc, tool and model
   agent-pack used-by <kind> <id>                   what references a record
   agent-pack archive|unarchive <kind> <id>
   agent-pack import <folder> [--publish]           load a folder in the export format
-  agent-pack import --packs [--publish]            load the official core pack as a roster
+  agent-pack import --packs [--publish]            load the official core pack as a team
   agent-pack export <folder> [--kind=agent,...]    write drafts as a folder (AGENT.md, SKILL.md, YAML)
-  agent-pack apply <roster> [flags]                write the roster's agents into a repo:
+  agent-pack apply <team> [flags]                  write the team's agents into a repo:
       --target=claude-code,codex,copilot (default claude-code)  --to=<repo> (default .)
       --version=N  --from=<export folder> (offline)  --dry-run  --check (exit 1 if out of date)
-      --force (take the roster's version over local edits)
-  agent-pack manifest <roster> [--version=N] [--from=<folder>] [--out=<file>]
-                                                   the JSON manifest hum runs the roster from
+      --force (take the team's version over local edits)
+  agent-pack manifest <team> [--version=N] [--from=<folder>] [--out=<file>]
+                                                   the JSON manifest hum runs the team from
 
-Kinds: skill, context, tool, model, agent, roster (plurals work too).`);
+Kinds: skill, context, tool, model, agent, team (plurals work too; so does roster, the old name for a team).`);
 }
 
 export { UsageError };

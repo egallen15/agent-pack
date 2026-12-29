@@ -105,7 +105,7 @@ test("import the core pack, tweak a loadout, publish, resolve", { skip }, () => 
   assert.match(r.err, /provider:model/);
 
   assert.match(ap(["publish", "agent", "reviewer", "--note=adds ap-check"]).out, /Published agent reviewer v2/);
-  assert.match(ap(["publish", "roster", "core"]).out, /Published roster core v2/);
+  assert.match(ap(["publish", "team", "core"]).out, /Published team core v2/);
   assert.match(ap(["publish", "roster", "core"]).out, /unchanged since v2/);
 
   const resolved = JSON.parse(ap(["resolve", "core", "--json"]).out);

@@ -61,7 +61,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
         <h1>agent-pack</h1>
         <CastLine ids={["planner", "builder", "reviewer", "researcher", "scribe", "orchestrator"]} />
         <div className="box">
-          <p>Your roster of agents and what each one is equipped with.</p>
+          <p>Your teams of agents, and what each one is equipped with.</p>
           <label className="field">
             <span>API key</span>
             <input className="input" autoFocus value={key} onChange={(e) => setKeyText(e.target.value)} placeholder="ap_write_…" aria-label="API key" />
@@ -81,7 +81,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 }
 
 const NAV: { label: string; kind: Kind; path: string[] }[] = [
-  { label: "Rosters", kind: "roster", path: ["rosters"] },
+  { label: "Teams", kind: "roster", path: ["teams"] },
   { label: "Agents", kind: "agent", path: ["agents"] },
 ];
 
@@ -94,7 +94,9 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
     return Object.fromEntries(kinds.map((k, i) => [k, lists[i]!.length])) as Record<Kind, number>;
   }, []);
 
-  const [section = "rosters", a, b] = route;
+  const [first = "teams", a, b] = route;
+  // Links from before rosters were called teams.
+  const section = first === "rosters" ? "teams" : first;
   const current = section === "library" ? `library/${a ?? "skills"}` : section;
 
   const link = (label: string, path: string[], kind: Kind) => (
@@ -105,7 +107,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
   );
 
   let page;
-  if (section === "rosters") page = a ? <RosterPage id={a} /> : <RosterList />;
+  if (section === "teams") page = a ? <RosterPage id={a} /> : <RosterList />;
   else if (section === "agents") page = a ? <AgentSheet id={a} /> : <AgentList />;
   else if (section === "library") {
     const kind = LIBRARY_KINDS.find((k) => k.path === (a ?? "skills"))?.kind ?? "skill";
@@ -117,7 +119,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="shell">
       <nav className="nav" aria-label="Main">
-        <a className="wordmark" href={href("rosters")}>
+        <a className="wordmark" href={href("teams")}>
           agent-pack
         </a>
         <div className="nav-group">{NAV.map((n) => link(n.label, n.path, n.kind))}</div>

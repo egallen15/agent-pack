@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseKind, parseRecord, referencesOf } from "../src/index.ts";
+import { kindLabel, parseKind, parseRecord, referencesOf } from "../src/index.ts";
 
 test("agent fills loadout defaults", () => {
   const agent = parseRecord("agent", { name: "Builder" });
@@ -17,6 +17,12 @@ test("model refs keep colons in the model name", () => {
 
 test("invalid records name the field", () => {
   assert.throws(() => parseRecord("roster", { name: "r", members: [{ id: "Bad Id" }] }), /members\.0\.id/);
+});
+
+test("teams are rosters", () => {
+  assert.deepEqual(["team", "teams", "roster", "rosters"].map(parseKind), ["roster", "roster", "roster", "roster"]);
+  assert.equal(kindLabel("roster"), "team");
+  assert.throws(() => parseKind("gang"), /agent, team/);
 });
 
 test("tool env holds names, not values", () => {

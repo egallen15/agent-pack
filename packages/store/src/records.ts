@@ -1,4 +1,5 @@
 import {
+  kindLabel,
   parseRecord,
   referencesOf,
   type Agent,
@@ -43,7 +44,7 @@ export interface PublishResult {
 
 export class NotFoundError extends Error {
   constructor(kind: Kind, id: string, version?: number) {
-    super(version === undefined ? `${kind} "${id}" not found` : `${kind} "${id}" version ${version} not found`);
+    super(version === undefined ? `${kindLabel(kind)} "${id}" not found` : `${kindLabel(kind)} "${id}" version ${version} not found`);
     this.name = "NotFoundError";
   }
 }

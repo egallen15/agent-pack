@@ -119,3 +119,27 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
         #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
     }
 }
+
+@MainActor
+@Test func onlyListedProvidersAreChecked() throws {
+    let store = RosterStore()
+    #expect(store.modelWarning("anthropic:claude-typo") == nil, "nothing is flagged until the list has loaded")
+    store.catalog = try JSONDecoder().decode(ModelCatalog.self, from: Data("""
+    {"providers":["anthropic"],"models":[
+      {"ref":"anthropic:claude-new","name":"Claude New","contextTokens":1000000,"inputPricePerMTok":2,"outputPricePerMTok":10},
+      {"ref":"anthropic:claude-old","name":"Claude Old","deprecated":true},
+      {"ref":"claude:opus","name":"Claude plan, Opus"}]}
+    """.utf8))
+    #expect(store.modelWarning("anthropic:claude-new") == nil)
+    #expect(store.modelWarning("anthropic:claude-typo") != nil)
+    #expect(store.modelWarning("anthropic:claude-old") != nil)
+    #expect(store.modelWarning("ollama:qwen3-coder:30b") == nil)
+    #expect(store.model("anthropic:claude-new")?.contextTokens == 1_000_000)
+    #expect(store.modelChoices(without: ["claude:opus"]).map(\.ref) == ["anthropic:claude-new"])
+}
+
+@Test func rostersAreCalledTeams() {
+    #expect(Kind.rosters.title == "Teams")
+    #expect(Kind.rosters.noun == "team")
+    #expect(Kind.rosters.rawValue == "rosters", "the API keeps its name")
+}

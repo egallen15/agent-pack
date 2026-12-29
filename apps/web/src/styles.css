@@ -1175,6 +1175,10 @@ a.chip {
   font-size: 14px;
 }
 
+.rung .rung-warning {
+  font-weight: 700;
+}
+
 .rung-actions {
   display: flex;
 }

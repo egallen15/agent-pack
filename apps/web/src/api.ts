@@ -1,4 +1,4 @@
-import type { Kind, RecordData } from "@agent-pack/schema";
+import type { Kind, ModelCatalog, RecordData } from "@agent-pack/schema";
 
 /** The roster API (apps/server/src/app.ts). The key lives in localStorage on this device. */
 
@@ -101,6 +101,8 @@ export const api = {
   version: <K extends Kind>(kind: K, id: string, version?: number) =>
     request<PublishedVersion<K>>("GET", `${recordPath(kind, id)}/versions/${version ?? "latest"}`),
   usedBy: (kind: Kind, id: string) => request<{ kind: Kind; id: string }[]>("GET", `${recordPath(kind, id)}/used-by`),
+  /** Models to choose from. */
+  catalog: () => request<ModelCatalog>("GET", "/api/catalog/models"),
   resolve: (id: string, version?: number) =>
     request<ResolvedRoster>("GET", `/api/rosters/${encodeURIComponent(id)}/resolve${version ? `?version=${version}` : ""}`),
 };

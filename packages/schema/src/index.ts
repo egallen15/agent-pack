@@ -93,6 +93,23 @@ export const Model = z.object({
 });
 export type Model = z.infer<typeof Model>;
 
+/** A model to choose from, as GET /api/catalog/models lists it. Not a record: nothing is saved until it's chosen. */
+export interface CatalogModel {
+  ref: ModelRef;
+  name: string;
+  contextTokens?: number;
+  inputPricePerMTok?: number;
+  outputPricePerMTok?: number;
+  /** Its maker is retiring it. Still listed, so agents that use it can say so. */
+  deprecated?: boolean;
+}
+
+export interface ModelCatalog {
+  models: CatalogModel[];
+  /** Providers whose whole list is known, so a ref missing from it is probably a typo. */
+  providers: string[];
+}
+
 // ---- Agents ----------------------------------------------------------------------------------
 
 export const ToolGrant = Ref.extend({
@@ -172,6 +189,9 @@ export interface RecordData {
   roster: Roster;
 }
 
+/** What people call each kind. Rosters are teams everywhere a person reads them; the API and manifest keep "roster". */
+export const kindLabel = (kind: Kind): string => (kind === "roster" ? "team" : kind);
+
 /** Accepts plurals and short names from the CLI and URLs: agents, skills, ctx, ... */
 export function parseKind(value: string): Kind {
   const v = value.toLowerCase();
@@ -191,9 +211,11 @@ export function parseKind(value: string): Kind {
     agents: "agent",
     roster: "roster",
     rosters: "roster",
+    team: "roster",
+    teams: "roster",
   };
   const kind = aliases[v];
-  if (!kind) throw new Error(`unknown kind "${value}" (expected one of ${KINDS.join(", ")})`);
+  if (!kind) throw new Error(`unknown kind "${value}" (expected one of ${KINDS.map(kindLabel).join(", ")})`);
   return kind;
 }
 
