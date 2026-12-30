@@ -40,12 +40,12 @@ struct ListPage: View {
 
     private var intro: String {
         switch kind {
-        case .rosters: "A roster is a team of agents you can hand to hum or write into a repo. Publishing one fixes the exact version of each agent it runs."
+        case .rosters: "A team is a set of agents you can hand to hum or write into a repo. Publishing one fixes the exact version of each agent it runs."
         case .agents: "Every agent answers one question and carries a loadout: the skills, docs, tools and models it works with."
         case .skills: "Instructions an agent follows for one kind of task. Each is a SKILL.md."
         case .context: "Docs agents read before they work: the project, decisions, rules, design."
         case .tools: "MCP servers and commands agents can call. Secrets stay with whoever runs the agent; only their names are kept here."
-        case .models: "Any provider:model ref works on an agent. Adding one here gives it a name, context size and price."
+        case .models: "Your own notes on models: strengths, prices and hum aliases. Agents can already use any well-known model without adding it here. Add local models and the ones you want at the top of the list."
         }
     }
 
@@ -68,7 +68,7 @@ struct ListPage: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("No \(kind.noun)s yet").font(.title(24))
-            Text(kind == .models ? "Agents can already use any provider:model ref. Add the ones you use often to see their names and context sizes."
+            Text(kind == .models ? "You don't need any to get started: agents choose from a list of well-known models. Add one here to give it strengths, notes or a hum alias."
                 : store.canWrite ? "Create one above, or import the core team on the server, then reload." : "Someone with a key that can write has to add the first one.")
                 .font(.letter()).fixedSize(horizontal: false, vertical: true)
             if kind != .models, store.canWrite {

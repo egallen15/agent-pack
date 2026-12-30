@@ -228,6 +228,7 @@ struct ModelLadder: View {
                         } else {
                             Text(ref).font(.pixel).fixedSize(horizontal: false, vertical: true)
                         }
+                        if let warning = store.modelWarning(ref) { Text(warning).font(.letter(14, 600)).fixedSize(horizontal: false, vertical: true) }
                     }
                     .help(ref)
                     Spacer(minLength: 0)
@@ -262,11 +263,11 @@ struct EquipChooser: View {
             }, close: close)
         case .model:
             let have = agent.draft.models
-            Chooser(title: "Add a model, or type a ref", choices: store.list(Model.self).filter { !have.contains($0.draft.ref) }.map {
-                Choice(id: $0.draft.ref, name: $0.draft.name, detail: $0.draft.strengths.isEmpty ? nil : $0.draft.strengths.joined(separator: ", "))
+            Chooser(title: "Search models, or type a ref", choices: store.modelChoices(without: have).map {
+                Choice(id: $0.ref, name: $0.name, detail: detail($0))
             }, typed: { text in
                 have.contains(text) ? "Already on the ladder." : Model.isRef(text) ? nil : "Model refs look like provider:model, for example ollama:qwen3-coder:30b."
-            }, pick: { ref in
+            }, typedNote: store.typedModelNote, pick: { ref in
                 store.edit(agent) { if !$0.models.contains(ref) { $0.models.append(ref) } }
                 close()
             }, close: close)
@@ -278,6 +279,14 @@ struct EquipChooser: View {
                         close()
                     }, close: close)
         }
+    }
+
+    /// The ref, since that's what gets saved, then what it holds and costs.
+    private func detail(_ model: ModelFacts) -> String {
+        var parts = [model.ref]
+        if let tokens = model.contextTokens { parts.append("\(short(tokens)) context") }
+        if let input = model.inputPrice, let output = model.outputPrice { parts.append("\(dollars(input)) in, \(dollars(output)) out per million tokens") }
+        return (parts + model.strengths).joined(separator: ", ")
     }
 
     private func choices(_ slot: Slot) -> [Choice] {
@@ -297,6 +306,7 @@ struct EquipChooser: View {
 }
 
 func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+func dollars(_ n: Double) -> String { "$" + n.formatted(.number.precision(.fractionLength(n >= 1 && n == n.rounded() ? 0 : 2)).grouping(.never)) }
 func short(_ tokens: Int) -> String {
     tokens >= 1_000_000 ? "\((Double(tokens) / 1_000_000).formatted(.number.precision(.fractionLength(0 ... 1))))M" : "\((Double(tokens) / 1000).formatted(.number.precision(.fractionLength(0))))k"
 }

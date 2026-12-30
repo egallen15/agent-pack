@@ -380,9 +380,10 @@ agent-pack is for moving fast without losing your footing.
 
 ## Development (this repository)
 
-agent-pack is becoming a roster service: agents, their loadouts (skills,
-context, tools, model ladders) and rosters live in Postgres, and get rendered
-into repos and hum. See [docs/roster-service.md](docs/roster-service.md).
+agent-pack is becoming a service for managing teams of agents: agents, their
+loadouts (skills, context, tools, model ladders) and teams live in Postgres, and
+get rendered into repos and hum. The apps and CLI say "team"; the code, API and
+manifest still say "roster", which hum depends on. See [docs/roster-service.md](docs/roster-service.md).
 
 Needs Node 24+ and PostgreSQL 17 (Homebrew `postgresql@17` works).
 
@@ -399,7 +400,7 @@ npm test                                            # builds, then runs every pa
 Run the server and connect the CLI:
 
 ```bash
-npm run admin -w @agent-pack/server -- import-packs --publish   # load the core roster
+npm run admin -w @agent-pack/server -- import-packs --publish   # load the core team
 npm run admin -w @agent-pack/server -- key create me            # prints a key once
 npm run build && npm run dev                                    # web app + API on http://127.0.0.1:8790
 
@@ -408,10 +409,10 @@ node packages/cli/dist/index.js ls agents
 node packages/cli/dist/index.js loadout reviewer --add-skill=ap-check --models=ollama:qwen4:35b-a3b,anthropic:claude-sonnet-5-5
 node packages/cli/dist/index.js publish agent reviewer
 node packages/cli/dist/index.js resolve core
-node packages/cli/dist/index.js help roster
+node packages/cli/dist/index.js help team
 ```
 
-Open http://127.0.0.1:8790 and sign in with the key to browse rosters and
+Open http://127.0.0.1:8790 and sign in with the key to browse teams and
 change loadouts. For web development with hot reload, run `npm run dev:web` as
 well and open http://127.0.0.1:5180 (it proxies `/api` to the server).
 
@@ -423,7 +424,11 @@ Update the server along with it: it uses the newest API.
 apps/mac/scripts/build-app.sh --install   # builds, copies to /Applications and opens it
 ```
 
-Write a roster into a repo for the harnesses you use:
+The model picker lists current models from [models.dev](https://models.dev), which the
+server fetches and keeps for six hours. Any other `provider:model` ref can be typed. If the
+server can't reach models.dev, only the picker's list is affected.
+
+Write a team into a repo for the harnesses you use:
 
 ```bash
 node packages/cli/dist/index.js apply core --to=../my-app --target=claude-code,codex,copilot
@@ -439,13 +444,13 @@ node packages/cli/dist/index.js apply core --from=./roster-export     # offline,
 
 Context docs go to `.agent-pack/context/` for every target. `.agent-pack/lock.json`
 records what was written, so the next `apply` keeps or merges edits made in the
-repo, removes files the roster dropped (unless edited), and never overwrites a
+repo, removes files the team dropped (unless edited), and never overwrites a
 file that was there first. A real conflict leaves the repo's file alone and
-saves the roster's version under `.agent-pack/conflicts/`; `--force` takes the
-roster's version instead. Anything a target can't express (most of a model
+saves the team's version under `.agent-pack/conflicts/`; `--force` takes the
+team's version instead. Anything a target can't express (most of a model
 ladder, effort) is dropped with a note, never silently.
 
-hum (or any runtime) reads a roster as one JSON manifest: each agent's prompt,
+hum (or any runtime) reads a team as one JSON manifest: each agent's prompt,
 model ladder with hum aliases, and pinned skills, context and tools.
 
 ```bash
@@ -467,8 +472,8 @@ Monorepo packages:
 - `packages/render` -> renders a roster for Claude Code, Codex and Copilot; `apply` with drift handling
 - `packages/store` -> Prisma/Postgres store: drafts, versions, roster resolution, API keys
 - `apps/server` -> Hono roster API, admin script, serves the web app
-- `apps/web` -> React web app: rosters, agent sheets with loadout editing, library, models
-- `apps/mac` -> SwiftUI Mac app: rosters, agents, library and models, and a menu bar strip
+- `apps/web` -> React web app: teams, agent sheets with loadout editing, library, models
+- `apps/mac` -> SwiftUI Mac app: teams, agents, library and models, and a menu bar strip
 
 ## Status
 

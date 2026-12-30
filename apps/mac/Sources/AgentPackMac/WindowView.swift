@@ -76,7 +76,7 @@ private struct Loading: View {
                     Button("Use another server") { store.signOut() }.buttonStyle(ComicButton())
                 }
             } else {
-                Text("Opening your roster").font(.letter(18, 600))
+                Text("Opening your teams").font(.letter(18, 600))
             }
         }
         .frame(maxWidth: 510)
@@ -106,7 +106,7 @@ private struct Sidebar: View {
                     let others = loose
                     if !others.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(store.rosters.isEmpty ? "Your agents" : "Not in a roster").font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
+                            Text(store.rosters.isEmpty ? "Your agents" : "Not in a team").font(.letter(14)).padding(.horizontal, 18).padding(.bottom, 6)
                             ForEach(others) { cast($0, first: true) }
                         }
                     }

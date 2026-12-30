@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** Hash routes: #/rosters/core, #/agents/builder, #/library/skills/ap-do, #/models. */
+/** Hash routes: #/teams/core, #/agents/builder, #/library/skills/ap-do, #/models. */
 export function useRoute(): string[] {
   const read = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   const [parts, setParts] = useState(read);

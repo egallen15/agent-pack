@@ -4,7 +4,7 @@ import { createStore } from "@agent-pack/store";
 import { createApp } from "../src/app.ts";
 
 const store = createStore();
-const app = createApp({ store });
+const app = createApp({ store, catalog: async () => ({ models: [{ ref: "anthropic:claude-x", name: "Claude X" }], providers: ["anthropic"] }) });
 let writeToken = "";
 let readToken = "";
 
@@ -36,6 +36,12 @@ test("read keys can read but not write", async () => {
   assert.equal((await call("GET", "/api/records/skills", undefined, readToken)).status, 200);
   const put = await call("PUT", "/api/records/skills/x", { name: "x", body: "" }, readToken);
   assert.equal(put.status, 403);
+});
+
+test("the model list needs a key, and a read key is enough", async () => {
+  assert.equal((await app.request("/api/catalog/models")).status, 401);
+  const r = await call("GET", "/api/catalog/models", undefined, readToken);
+  assert.deepEqual([r.status, r.body.models[0].ref, r.body.providers], [200, "anthropic:claude-x", ["anthropic"]]);
 });
 
 test("revoked keys stop working", async () => {

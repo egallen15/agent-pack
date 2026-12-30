@@ -3,7 +3,7 @@ import { EXIT_CODES, main as legacyMain } from "./legacy.js";
 
 async function main(argv: string[]): Promise<void> {
   const command = argv[0];
-  if (command === "help" && argv[1] === "roster") {
+  if (command === "help" && ["team", "teams", "roster"].includes(argv[1] ?? "")) {
     const { printRosterHelp } = await import("./roster.js");
     printRosterHelp();
     return;

@@ -15,22 +15,22 @@ export function RosterList() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Rosters</h1>
-          <p>A roster is a team of agents you can hand to hum or render into a repo. Each one pins exact agent versions when you publish it.</p>
+          <h1>Teams</h1>
+          <p>A team is a set of agents you can hand to hum or write into a repo. Publishing one fixes the exact version of each agent it runs.</p>
         </div>
-        {canWrite && <NewRecord kind="roster" noun="roster" onCreated={(id) => go("rosters", id)} />}
+        {canWrite && <NewRecord kind="roster" noun="team" onCreated={(id) => go("teams", id)} />}
       </header>
       <ErrorNote error={error} />
       {data && data.length === 0 && (
         <div className="empty">
-          <h2>No rosters yet</h2>
+          <h2>No teams yet</h2>
           Start from the agent-pack core team, then change it to fit how you work.
           <pre>npm run admin -w @agent-pack/server -- import-packs --publish</pre>
         </div>
       )}
       <div className="rows">
         {data?.map((r) => (
-          <a key={r.id} className="row" href={href("rosters", r.id)}>
+          <a key={r.id} className="row" href={href("teams", r.id)}>
             <span className="row-title">
               <span className="row-name">{r.name}</span>
               <span className="id">{r.id}</span>
@@ -80,12 +80,12 @@ export function RosterPage({ id }: { id: string }) {
   return (
     <div className="page">
       <PublishBar record={record} onPublish={publish} canWrite={canWrite} />
-      <a className="crumb" href={href("rosters")}>
-        Rosters
+      <a className="crumb" href={href("teams")}>
+        Teams
       </a>
       <Masthead version={record.latestVersion} date={published?.createdAt}>
         <h1>
-          <SaveOnBlur multiline singleLine className="inline-edit" value={roster.name} label="Roster name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
+          <SaveOnBlur multiline singleLine className="inline-edit" value={roster.name} label="Team name" disabled={!canWrite} onSave={(name) => name.trim() && update({ name: name.trim() })} />
         </h1>
         <p>
           <SaveOnBlur
@@ -94,7 +94,7 @@ export function RosterPage({ id }: { id: string }) {
             className="inline-edit"
             value={roster.description}
             placeholder="What is this team for?"
-            label="Roster description"
+            label="Team description"
             disabled={!canWrite}
             onSave={(description) => update({ description })}
           />
@@ -108,10 +108,10 @@ export function RosterPage({ id }: { id: string }) {
             {stale.map((s, i) => (
               <span key={s.id}>
                 {i > 0 && ", "}
-                <a href={href("agents", s.id)}>{s.name}</a> has v{s.latest} (this roster runs v{s.pinned})
+                <a href={href("agents", s.id)}>{s.name}</a> has v{s.latest} (this team runs v{s.pinned})
               </span>
             ))}
-            . Publish the roster to use the newer {stale.length === 1 ? "version" : "versions"}.
+            . Publish the team to use the newer {stale.length === 1 ? "version" : "versions"}.
           </span>
           {canWrite && (
             <button className="btn primary" onClick={() => void publish(`Picks up ${stale.map((s) => `${s.id} v${s.latest}`).join(", ")}`)}>
@@ -139,7 +139,7 @@ export function RosterPage({ id }: { id: string }) {
 
       {adding && (
         <Picker
-          title="Add an agent to this roster"
+          title="Add an agent to this team"
           items={(agents.data ?? []).filter((a) => !memberIds.includes(a.id)).map((a) => ({ id: a.id, label: a.name, sub: a.latestVersion ? `v${a.latestVersion}` : "Never published", art: <span className={`stage-${lookOf(a.id).stage}`}><Sprite id={a.id} scale={3} /></span> }))}
           onClose={() => setAdding(false)}
           onPick={(agentId) => {

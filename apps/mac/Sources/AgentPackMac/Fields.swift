@@ -435,6 +435,8 @@ struct Chooser: View {
     var none = "Everything in the library is already equipped."
     /// Lets something outside the list be typed. Returns what's wrong with it, or nil.
     var typed: ((String) -> String?)?
+    /// Says something under text that was typed rather than chosen.
+    var typedNote: ((String) -> String)?
     let pick: (String) -> Void
     let close: () -> Void
 
@@ -445,8 +447,10 @@ struct Chooser: View {
     private var matches: [Choice] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return choices }
-        var found = choices.filter { $0.name.localizedCaseInsensitiveContains(q) || $0.id.localizedCaseInsensitiveContains(q) }
-        if let typed, typed(q) == nil, !found.contains(where: { $0.id == q }) { found.append(Choice(id: q, name: "Use \(q)")) }
+        // Every word has to appear, in any order.
+        let words = q.split(separator: " ")
+        var found = choices.filter { choice in words.allSatisfy { "\(choice.id) \(choice.name)".localizedCaseInsensitiveContains($0) } }
+        if let typed, typed(q) == nil, !found.contains(where: { $0.id == q }) { found.append(Choice(id: q, name: "Use \(q)", detail: typedNote?(q))) }
         return found
     }
 

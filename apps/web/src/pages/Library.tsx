@@ -18,7 +18,7 @@ const COPY: Record<LibraryKind, { title: string; intro: string; noun: string }> 
   skill: { title: "Skills", intro: "Instructions an agent follows for one kind of task. Each is a SKILL.md.", noun: "skill" },
   context: { title: "Context", intro: "Docs agents read before they work: the project, decisions, rules, design.", noun: "doc" },
   tool: { title: "Tools", intro: "MCP servers and commands agents can call. Secrets stay with whoever runs the agent; only their names are stored.", noun: "tool" },
-  model: { title: "Models", intro: "Models agents can climb through. Any provider:model ref works on a ladder; registering one here adds its name, context size and price.", noun: "model" },
+  model: { title: "Models", intro: "Your own notes on models: strengths, prices and hum aliases. Agents can already use any well-known model without adding it here. Add local models and the ones you want at the top of the list.", noun: "model" },
 };
 
 const BLANK: Record<Kind, (id: string) => Record<string, unknown>> = {
@@ -98,9 +98,9 @@ export function LibraryList({ kind }: { kind: LibraryKind }) {
         <div className="empty">
           <h2>No {copy.noun}s yet</h2>
           {kind === "model"
-            ? "Agents can already use any provider:model ref. Register the ones you use often to see their names and context sizes on each ladder."
+            ? "You don't need any to get started: agents choose from a list of well-known models. Add one here to give it strengths, notes or a hum alias."
             : `Create one above, or import a folder of ${copy.noun}s with the CLI.`}
-          {kind !== "model" && <pre>agent-pack import ./my-roster --publish</pre>}
+          {kind !== "model" && <pre>agent-pack import ./my-team --publish</pre>}
         </div>
       )}
       <div className="rows">

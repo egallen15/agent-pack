@@ -98,7 +98,7 @@ export function AgentPanel({ id, agent, onRemove }: { id: string; agent: Working
             {models.length > 1 && <span className="soft"> and {models.length - 1} more</span>}
           </span>
           {onRemove && (
-            <button className="icon-btn" aria-label={`Remove ${id} from this roster`} onClick={onRemove}>
+            <button className="icon-btn" aria-label={`Remove ${id} from this team`} onClick={onRemove}>
               <X size={18} />
             </button>
           )}
@@ -108,7 +108,7 @@ export function AgentPanel({ id, agent, onRemove }: { id: string; agent: Working
   );
 }
 
-/** A line of small sprites, for showing who's in a roster. */
+/** A line of small sprites, for showing who's in a team. */
 export function CastLine({ ids }: { ids: string[] }) {
   return (
     <span className="cast-line" aria-hidden="true">

@@ -16,6 +16,8 @@ public final class RosterStore {
     /// History and published contents of records someone has opened.
     public private(set) var versions: [Key: [Version]] = [:]
     public private(set) var published: [Key: JSONValue] = [:]
+    /// Models to choose from. Empty until it loads, or when the server is too old to have it.
+    public internal(set) var catalog = ModelCatalog()
     public var error: String?
     /// Something worth saying once, such as a publish that changed nothing.
     public var notice: String?
@@ -51,7 +53,6 @@ public final class RosterStore {
     public var agents: [Record<Agent>] { list() }
     public var roster: Record<Roster>? { find(rosterId) }
     public var agent: Record<Agent>? { find(agentId) }
-    public func model(_ ref: String) -> Model? { list(Model.self).first { $0.draft.ref == ref }?.draft }
 
     /// Drafts that point at this record.
     public func users(of key: Key) -> [Key] {
@@ -140,6 +141,7 @@ public final class RosterStore {
             if agent == nil { agentId = roster?.draft.members.first?.id ?? agents.first?.id }
             error = nil
             phase = .ready
+            if catalog.models.isEmpty { Task { if let found = try? await client.catalog() { catalog = found } } }
             for roster in rosters where roster.latestVersion != nil { await loadRunning(roster.id) }
         } catch {
             guard generation == self.generation else { return }

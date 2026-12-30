@@ -76,6 +76,9 @@ public struct Client: Sendable {
 
     public func me() async throws -> Me { try await send("GET", "me") }
 
+    /// Models to choose from.
+    func catalog() async throws -> ModelCatalog { try await send("GET", "catalog/models") }
+
     /// Every record of a kind with its draft, archived ones too.
     public func all<D: Contents>(_ kind: Kind) async throws -> [Record<D>] {
         try await send("GET", "records/\(kind.rawValue)", query: [URLQueryItem(name: "all", value: "1"), URLQueryItem(name: "drafts", value: "1")])

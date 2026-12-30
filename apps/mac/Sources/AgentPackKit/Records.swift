@@ -1,13 +1,13 @@
 import Foundation
 
-/// The kinds of record, by their name in API paths.
+/// The kinds of record, by their name in API paths. People see rosters called teams.
 public enum Kind: String, Sendable, CaseIterable {
     case rosters, agents, skills, context, tools, models
 
     /// What one of them is called.
     public var noun: String {
         switch self {
-        case .rosters: "roster"
+        case .rosters: "team"
         case .agents: "agent"
         case .skills: "skill"
         case .context: "doc"
@@ -16,7 +16,7 @@ public enum Kind: String, Sendable, CaseIterable {
         }
     }
 
-    public var title: String { rawValue.capitalized }
+    public var title: String { self == .rosters ? "Teams" : rawValue.capitalized }
 
     /// The least a new record can hold; the server fills in the rest.
     func blank(_ id: String) -> JSONValue {

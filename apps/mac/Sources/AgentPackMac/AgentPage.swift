@@ -34,7 +34,7 @@ struct AgentPage: View {
             Section("Instructions") {
                 LongField(label: "Instructions", value: agent.draft.instructions, placeholder: "The system prompt this agent runs with.") { text in store.edit(agent) { $0.instructions = text } }
             }
-            Section("In rosters") { UsedBy(store: store, key: agent.key, none: "Not in any roster yet.") }
+            Section("In teams") { UsedBy(store: store, key: agent.key, none: "Not in any team yet.") }
         } over: {
             if let equipping {
                 Over(close: { self.equipping = nil }) { EquipChooser(store: store, agent: agent, equipping: equipping) { self.equipping = nil } }

@@ -17,5 +17,5 @@ if (!/test/.test(new URL(url).pathname)) {
 const env = { ...process.env, DATABASE_URL: url };
 const run = (cmd, args) => spawnSync(cmd, args, { stdio: "inherit", env }).status ?? 1;
 let status = spawnSync("npx", ["prisma", "migrate", "deploy"], { stdio: "inherit", env, cwd: fileURLToPath(new URL("../../../packages/store", import.meta.url)) }).status ?? 1;
-if (status === 0) status = run("npx", ["tsx", "--test", "--test-concurrency=1", "test/api.test.ts"]);
+if (status === 0) status = run("npx", ["tsx", "--test", "--test-concurrency=1", "test/api.test.ts", "test/catalog.test.ts"]);
 process.exit(status);

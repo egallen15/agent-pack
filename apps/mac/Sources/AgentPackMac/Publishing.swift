@@ -15,7 +15,7 @@ struct PublishBar<D: Draft>: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(record.latestVersion == nil ? "Not published yet." : "Unpublished changes.").font(.letter(16, 700))
-                        Text(record.latestVersion.map { "Everything still runs v\($0)." } ?? "Rosters and hum only see published versions.").font(.letter(14))
+                        Text(record.latestVersion.map { "Everything still runs v\($0)." } ?? "Teams and hum only see published versions.").font(.letter(14))
                     }
                     .fixedSize()
                     if small { Spacer(minLength: 0) } else { BoxField(label: "Version note", text: $note, placeholder: "What changed (optional)", submit: publish) }

@@ -104,7 +104,7 @@ components:
 
 # agent-pack design
 
-See it: [docs/design/specimen.html](docs/design/specimen.html). It shows the roster and
+See it: [docs/design/specimen.html](docs/design/specimen.html). It shows the team and
 agent screens in this style, plus every part on its own. When this file and the specimen
 disagree, this file wins; fix the specimen.
 
@@ -278,11 +278,11 @@ window buttons, menus, shortcuts and link handling. Everything inside the window
 rules, so no system glass, sidebars, rounded controls or blue focus glow.
 
 - The menu bar icon is one sprite's outline in a single colour, which the system tints.
-- The strip under it is the roster's cast in joined panels, up to five to a row. A caption is
+- The strip under it is the team's cast in joined panels, up to five to a row. A caption is
   yellow while that agent has unpublished changes and ink when it's chosen.
 - The character there is 144px with 66px slots. It has the same parts as the window, smaller.
 - A window opens with nothing focused, so a stray key can't rewrite an agent.
-- The sidebar lists each roster with its cast under it, then every kind of record. The chosen
+- The sidebar lists each team with its cast under it, then every kind of record. The chosen
   row is ink.
 - The page answers at the bottom right, in a paper box that goes away by itself. Errors stay at
   the top until they're dismissed.
